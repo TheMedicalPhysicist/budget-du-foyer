@@ -38,6 +38,7 @@ const SECTIONS = {
   historique: { couleur: '#6B7280', aide: 'Mois clôturés et évolution' },
 };
 const MENU_MOBILE = ['accueil', 'budget', 'epargne', 'releves'];
+const BARRE = ['accueil', 'budget', 'epargne', 'maison', 'projets'];
 const MENU = 'M4 6h16M4 12h16M4 18h16';
 const moisCourant = () => {
   const d = new Date();
@@ -138,41 +139,37 @@ export default function App({ user, onLogout }) {
   const qui = data.profils[user?.uid];
   const choixTheme = (ev) => { setTheme(ev.target.value); choisirTheme(ev.target.value); };
   const sectionActive = ONGLETS.find(([k]) => k === onglet);
-  const BoutonSection = ({ k, label, ic, variante }) => (
-    <button key={k} className={'nav-item ' + (variante || '') + (onglet === k ? ' actif' : '')} aria-current={onglet === k ? 'page' : undefined}
-      onClick={() => setOnglet(k)} style={{ '--c': SECTIONS[k].couleur }}>
-      <span className="pastille-icone"><Icone d={ic} /></span><span className="nav-texte">{label}</span>
-    </button>
-  );
+  const ouvrir = (k) => { setOnglet(k); setMenuOuvert(false); };
   const reglagesCompte = (
     <div className="pile serre reglages-compte">
       <label className="pile serre"><span className="lbl">Thème</span>
         <select className="in" value={theme} onChange={choixTheme}>{THEMES.map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select>
       </label>
       <span className="petit muet compte-mail">{user?.email}</span>
+      {derniere && <span className="petit muet">{derniere}</span>}
       <button className="btn-blanc" onClick={onLogout}>Déconnexion</button>
     </div>
   );
 
   return (
     <div className="appli">
-      <aside className="barre-laterale" aria-label="Menu">
-        <div className="marque"><span className="logo" aria-hidden="true">€</span><div><b>Budget du foyer</b><div className="petit muet">Flo & Laura</div></div></div>
-        <nav className="pile serre" aria-label="Sections">
-          {ONGLETS.map(([k, label, ic]) => <BoutonSection key={k} k={k} label={label} ic={ic} />)}
-        </nav>
-        <div className="espace" />
-        {reglagesCompte}
-      </aside>
-
       <div className="page">
         <header className="entete">
           <div className="pile serre">
-            <div className="surtitre">{new Date().toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' })}</div>
+            <div className="surtitre">
+              {new Date().toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' })}
+              <span className={'pastille ' + etat} title={statut} aria-label={statut} role="status" />
+            </div>
             <h1>{onglet === 'accueil' ? (qui ? `Bonjour ${PROPRIOS[qui]}` : 'Budget du foyer') : sectionActive[1]}</h1>
-            <div className="muet petit" aria-live="polite"><span className={'pastille ' + etat}>{statut}</span>{derniere && <span className="derniere"> · {derniere}</span>}</div>
           </div>
-          {onglet !== 'accueil' && <p className="aide-section"><span className="pastille-icone grande" style={{ '--c': SECTIONS[onglet].couleur }}><Icone d={sectionActive[2]} taille={22} /></span>{SECTIONS[onglet].aide}</p>}
+          <nav className="segments" aria-label="Sections">
+            {ONGLETS.filter(([k]) => BARRE.includes(k)).map(([k, label]) => (
+              <button key={k} className={onglet === k ? 'actif' : ''} aria-current={onglet === k ? 'page' : undefined} onClick={() => ouvrir(k)}>{label}</button>
+            ))}
+            <button className={!BARRE.includes(onglet) ? 'actif' : ''} aria-expanded={menuOuvert} onClick={() => setMenuOuvert(!menuOuvert)}>
+              {!BARRE.includes(onglet) ? sectionActive[1] : 'Plus'} <span aria-hidden="true">▾</span>
+            </button>
+          </nav>
         </header>
 
         {erreur && <p className="bandeau erreur" role="alert">{erreur}</p>}
@@ -197,7 +194,7 @@ export default function App({ user, onLogout }) {
         )}
 
         <main>
-          {onglet === 'accueil' && <Accueil {...ctx} setOnglet={setOnglet} aCloturer={aCloturer} />}
+          {onglet === 'accueil' && <Accueil {...ctx} setOnglet={setOnglet} />}
           {onglet === 'budget' && <Budget {...ctx} />}
           {onglet === 'epargne' && <Epargne {...ctx} />}
           {onglet === 'maison' && <Maison {...ctx} />}
@@ -209,19 +206,22 @@ export default function App({ user, onLogout }) {
       </div>
 
       <nav className="barre-bas" aria-label="Sections principales">
-        {ONGLETS.filter(([k]) => MENU_MOBILE.includes(k)).map(([k, label, ic]) => <BoutonSection key={k} k={k} label={label} ic={ic} variante="bas" />)}
-        <button className={'nav-item bas' + (!MENU_MOBILE.includes(onglet) ? ' actif' : '')} style={{ '--c': '#6B7280' }} aria-expanded={menuOuvert} onClick={() => setMenuOuvert(true)}>
-          <span className="pastille-icone"><Icone d={MENU} /></span><span className="nav-texte">{!MENU_MOBILE.includes(onglet) ? sectionActive[1] : 'Plus'}</span>
+        {ONGLETS.filter(([k]) => MENU_MOBILE.includes(k)).map(([k, label, ic]) => (
+          <button key={k} className={'onglet-bas' + (onglet === k ? ' actif' : '')} aria-current={onglet === k ? 'page' : undefined} onClick={() => ouvrir(k)}>
+            <Icone d={ic} /><span className="nav-texte">{label}</span>
+          </button>
+        ))}
+        <button className={'onglet-bas' + (!MENU_MOBILE.includes(onglet) ? ' actif' : '')} aria-expanded={menuOuvert} onClick={() => setMenuOuvert(true)}>
+          <Icone d={MENU} /><span className="nav-texte">{!MENU_MOBILE.includes(onglet) ? sectionActive[1] : 'Plus'}</span>
         </button>
       </nav>
       {menuOuvert && (
         <div className="feuille-fond" onClick={() => setMenuOuvert(false)}>
-          <div className="feuille" role="dialog" aria-label="Toutes les sections" onClick={(ev) => ev.stopPropagation()}>
-            <div className="titre-ligne"><b>Toutes les sections</b><button className="lien" onClick={() => setMenuOuvert(false)}>Fermer</button></div>
-            <div className="grille-menu">
+          <div className="feuille" role="dialog" aria-label="Autres sections" onClick={(ev) => ev.stopPropagation()}>
+            <div className="liste-menu">
               {ONGLETS.map(([k, label, ic]) => (
-                <button key={k} className={'tuile-menu' + (onglet === k ? ' actif' : '')} style={{ '--c': SECTIONS[k].couleur }} onClick={() => setOnglet(k)}>
-                  <span className="pastille-icone grande"><Icone d={ic} taille={22} /></span><b>{label}</b><span className="petit muet">{SECTIONS[k].aide}</span>
+                <button key={k} className={'ligne-menu' + (onglet === k ? ' actif' : '') + (BARRE.includes(k) ? ' dans-barre' : '') + (MENU_MOBILE.includes(k) ? ' dans-bas' : '')} onClick={() => ouvrir(k)}>
+                  <Icone d={ic} /><span className="pile"><b>{label}</b><span className="petit muet">{SECTIONS[k].aide}</span></span>
                 </button>
               ))}
             </div>
@@ -241,7 +241,7 @@ export default function App({ user, onLogout }) {
 }
 
 /* ---------- Accueil : l'essentiel ---------- */
-function Accueil({ data, s, b, e, m, o, annee, setOnglet, aCloturer }) {
+function Accueil({ data, s, b, e, m, o, annee, setOnglet }) {
   const proj = projection({ epargneTotale: e.total, mensuel: e.mensuel, taux: e.tauxNet, projets: data.projects, anneeActuelle: annee, maisonAnnee: s.houseYear, apport: m.apport });
   const objectifs = progressionObjectifs(proj, data.projects, { apport: m.apport, annee: s.houseYear });
   const pea = portefeuille(data.pea.achats, data.pea.cours);
@@ -254,71 +254,40 @@ function Accueil({ data, s, b, e, m, o, annee, setOnglet, aCloturer }) {
   const plafonds = data.savings.map((x) => ({ x, a: analyser(x, s.inflation) })).filter(({ a }) => a.plafond?.atteint);
   const prochain = objectifs.find((x) => !x.horsHorizon);
 
-  const alertes = [
-    ...depasse.map((x) => ({ ton: 'rouge', texte: `${x.categorie} : ${euros(x.reel)} dépensés pour ${euros(x.prevu)} prévus en ${nomMois(dernierMois)}`, aller: 'releves' })),
-    ...(m.trop ? [{ ton: 'rouge', texte: `Taux d'endettement de ${pct(m.endettement)} pour la maison : au-dessus des 35 % des banques`, aller: 'maison' }] : []),
-    ...objectifs.filter((x) => !x.horsHorizon && x.pct < 100).map((x) => ({ ton: 'orange', texte: `${x.label} (${x.annee}) : il manquera ${euros(x.manque)}`, aller: 'projets' })),
-    ...plafonds.map(({ x }) => ({ ton: 'orange', texte: `${x.label} a atteint son plafond : les versements sont à placer ailleurs`, aller: 'epargne' })),
-    ...(aCloturer ? [{ ton: 'bleu', texte: `${nomMois(aCloturer).replace(/^./, (c) => c.toUpperCase())} n'est pas encore clôturé`, aller: 'historique' }] : []),
-  ];
-  const Tuile = ({ k, titre, valeur, sous, children }) => (
-    <button className="tuile" style={{ '--c': SECTIONS[k].couleur }} onClick={() => setOnglet(k)}>
-      <span className="tuile-tete"><span className="pastille-icone"><Icone d={ONGLETS.find((x) => x[0] === k)[2]} /></span>{titre}<span className="fleche" aria-hidden="true">›</span></span>
-      <span className="grand">{valeur}</span>
-      {sous && <span className="petit muet">{sous}</span>}
-      {children}
+  const pctReste = (r, sal) => (sal > 0 ? Math.round((r / sal) * 100) : 0);
+  const Carte = ({ k, titre, valeur, apres, sous, barre, alerte, large, point }) => (
+    <button className={'carte grande-carte' + (large ? ' large' : '')} onClick={() => setOnglet(k)}>
+      <span className="lbl-carte">{point && <span className={'point ' + point} />}{titre}</span>
+      <span className="chiffre">{valeur}{apres && <span className="apres"> {apres}</span>}</span>
+      {barre != null && <span className="barre-prog"><span style={{ width: Math.max(0, Math.min(100, barre * 100)) + '%' }} /></span>}
+      {sous && <span className="sous">{sous}</span>}
+      {alerte && <span className="alerte-carte">{alerte} ›</span>}
     </button>
   );
-  const pctReste = (r, sal) => (sal > 0 ? Math.max(0, Math.min(100, (r / sal) * 100)) : 0);
+  const extras = [
+    pea.length > 0 && { k: 'epargne', titre: 'Portefeuille PEA', valeur: peaValeur ? euros(peaValeur) : '—',
+      sous: peaInvesti ? `${peaValeur - peaInvesti >= 0 ? '+' : '−'} ${euros(Math.abs(peaValeur - peaInvesti))} (${pct((peaValeur - peaInvesti) / peaInvesti)}) depuis l'achat` : 'Cours mis à jour ce soir' },
+    prochain && { k: 'projets', titre: 'Prochain projet', valeur: prochain.label, sous: `${euros(prochain.cout)} en ${prochain.annee}${prochain.pct >= 100 ? " · financé" : ""}`,
+      barre: prochain.pct / 100, alerte: prochain.pct < 100 ? `Il manquera ${euros(prochain.manque)}` : null },
+  ].filter(Boolean);
 
   return (
-    <div className="pile large">
-      <div className="carte hero">
-        <div className="titre-ligne"><h2>Ce mois-ci</h2><span className="petit muet">Revenus du foyer : {euros(b.revenus)}</span></div>
-        <div className="hero-grille">
-          {[['flo', 'Flo', b.resteFlo, n(s.salaryFlo), b.partFlo], ['laura', 'Laura', b.resteLaura, n(s.salaryLaura), b.partLaura]].map(([k, nom, reste, sal, part]) => (
-            <div className="hero-personne" key={k}>
-              <div className="nom"><span className={'point ' + k} />{nom}</div>
-              <div className="lbl">Reste à vivre</div>
-              <div className={'tres-grand c-' + k}>{euros(reste)}</div>
-              <div className="jauge"><div className={'fond-' + k} style={{ width: pctReste(reste, sal) + '%' }} /></div>
-              <div className="petit muet">Paie {euros(part)} de dépenses communes ({pct(k === 'flo' ? b.rf : 1 - b.rf, 0)})</div>
-            </div>
-          ))}
-        </div>
-      </div>
-
-      {alertes.length > 0 ? (
-        <div className="carte">
-          <h2>À regarder</h2>
-          <ul className="alertes">
-            {alertes.map((x, i) => (
-              <li key={i}><button className={'alerte-ligne ' + x.ton} onClick={() => setOnglet(x.aller)}><span className="puce" aria-hidden="true" />{x.texte}<span className="fleche" aria-hidden="true">›</span></button></li>
-            ))}
-          </ul>
-        </div>
+    <div className="cartes">
+      <Carte k="budget" point="flo" titre="Reste à vivre de Flo" valeur={euros(b.resteFlo)} sous={`${pctReste(b.resteFlo, n(s.salaryFlo))} % du salaire`} />
+      <Carte k="budget" point="laura" titre="Reste à vivre de Laura" valeur={euros(b.resteLaura)} sous={`${pctReste(b.resteLaura, n(s.salaryLaura))} % du salaire`} />
+      {dernierMois ? (
+        <Carte k="releves" large titre={`Dépensé en ${nomMois(dernierMois).split(' ')[0]}`} valeur={euros(reel)} apres={`/ ${euros(b.total)}`}
+          barre={b.total > 0 ? reel / b.total : 0}
+          alerte={depasse.length ? `${depasse.length} poste${depasse.length > 1 ? 's' : ''} au-dessus du budget` : null}
+          sous={depasse.length ? null : 'Tous les postes sont dans le budget'} />
       ) : (
-        <p className="bandeau bon">Tout va bien : aucun dépassement ni alerte ce mois-ci.</p>
+        <Carte k="budget" large titre="Dépenses prévues ce mois-ci" valeur={euros(b.total)} sous={`dont ${euros(b.communes)} en commun · importez un relevé pour suivre le réel`} />
       )}
-
-      <div className="tuiles">
-        <Tuile k="budget" titre="Dépenses prévues" valeur={euros(b.total)} sous={`dont ${euros(b.communes)} en commun`}>
-          <span className="mini-barre"><span style={{ width: (b.total > 0 ? (b.communes / b.total) * 100 : 0) + '%' }} /></span>
-        </Tuile>
-        <Tuile k="releves" titre={dernierMois ? `Dépensé en ${nomMois(dernierMois).split(' ')[0]}` : 'Relevés'} valeur={dernierMois ? euros(reel) : '—'}
-          sous={dernierMois ? (depasse.length ? `${depasse.length} poste${depasse.length > 1 ? 's' : ''} au-dessus du budget` : 'Tous les postes dans le budget') : 'Importez un relevé pour suivre le réel'} />
-        <Tuile k="epargne" titre="Épargne totale" valeur={euros(e.total)} sous={`+ ${euros(e.mensuel)} par mois`} />
-        {pea.length > 0 && (
-          <Tuile k="epargne" titre="Portefeuille PEA" valeur={peaValeur ? euros(peaValeur) : '—'}
-            sous={peaInvesti ? `${peaValeur - peaInvesti >= 0 ? '+' : '−'} ${euros(Math.abs(peaValeur - peaInvesti))} (${pct((peaValeur - peaInvesti) / peaInvesti)})` : 'Cours ce soir'} />
-        )}
-        <Tuile k="maison" titre="Apport pour la maison" valeur={Math.round(o.pct) + ' %'} sous={`${euros(o.besoin)} à mettre de côté par mois`}>
-          <span className="mini-barre"><span style={{ width: o.pct + '%' }} /></span>
-        </Tuile>
-        <Tuile k="projets" titre="Prochain objectif" valeur={prochain ? prochain.label : '—'} sous={prochain ? `${euros(prochain.cout)} en ${prochain.annee} · ${prochain.pct >= 100 ? 'financé' : 'financé à ' + Math.round(prochain.pct) + ' %'}` : 'Aucun projet'} />
-        <Tuile k="revenus" titre="Impôts et cabinet" valeur="Voir le calcul" sous="Cotisations de Laura, impôt du foyer" />
-        <Tuile k="historique" titre="Historique" valeur={aCloturer ? 'À clôturer' : 'À jour'} sous="Mois clôturés et courbes sur 12 mois" />
-      </div>
+      <Carte k="epargne" titre="Épargne" valeur={euros(e.total)} sous={`+ ${euros(e.mensuel)} par mois`}
+        alerte={plafonds.length ? `${plafonds[0].x.label} a atteint son plafond` : null} />
+      <Carte k="maison" titre="Apport maison" valeur={Math.round(o.pct) + ' %'} barre={o.pct / 100}
+        sous={`${euros(o.besoin)} à mettre de côté par mois`} alerte={m.trop ? `Endettement de ${pct(m.endettement)} : au-dessus de 35 %` : null} />
+      {extras.map((x, i) => <Carte key={i} {...x} large={extras.length === 1} />)}
     </div>
   );
 }
