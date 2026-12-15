@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { collection, doc, getDocs, setDoc } from 'firebase/firestore';
 import { db } from './firebase.js';
 import { useFoyer } from './useFoyer.js';
@@ -11,7 +11,8 @@ import {
   lireCSV, categoriser, reelContrePrevu, motCle, fusionner, opsDuMois, moisReleves, depenseReelle, aPurger,
 } from './lib/releves.js';
 import { cleReleve } from './lib/donnees.js';
-import { lireTheme, choisirTheme } from './theme.js';
+import { lireRelevePDF, textePDF, virementsInternes } from './lib/releve-pdf.js';
+import { lireTheme, choisirTheme, THEME_DE } from './theme.js';
 
 const PROPRIOS = { commun: 'Commun', flo: 'Flo', laura: 'Laura' };
 const ONGLETS = [
@@ -19,6 +20,7 @@ const ONGLETS = [
   ['epargne', 'Épargne', 'M12 3v18M7 8h7.5a2.5 2.5 0 0 1 0 5H9.5a2.5 2.5 0 0 0 0 5H17'],
   ['maison', 'Maison', 'M3 11l9-7 9 7M5 10v10h14V10'],
   ['projets', 'Projets', 'M4 19V9M10 19V5M16 19v-7M22 19H2'],
+  ['revenus', 'Impôts', 'M9 14l6-6M9.5 8.5h.01M14.5 13.5h.01M5 3h14v18l-3.5-2-3.5 2-3.5-2L5 21z'],
   ['releves', 'Relevés', 'M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6'],
   ['historique', 'Historique', 'M12 7v5l3 2M3 12a9 9 0 1 0 3-6.7M3 4v4h4'],
 ];
@@ -31,7 +33,7 @@ const moisPrecedent = (m) => {
   const d = new Date(y, mo - 2, 1);
   return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0');
 };
-const THEMES = [['auto', 'Auto'], ['clair', 'Clair'], ['sombre', 'Sombre']];
+const THEMES = [['auto', 'Auto'], ['clair', 'Clair'], ['sombre', 'Sombre'], ['radio', 'Radiothérapie'], ['dentiste', 'Cabinet dentaire']];
 const nomMois = (m) => {
   const [y, mo] = m.split('-').map(Number);
   return new Date(y, mo - 1, 1).toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' });
@@ -145,6 +147,16 @@ export default function App({ user, onLogout }) {
       </header>
 
       {erreur && <p className="bandeau erreur" role="alert">{erreur}</p>}
+      {user?.uid && !data.profils[user.uid] && (
+        <div className="bandeau rappel" role="status">
+          <span>Qui utilise ce compte ? L'appli prendra votre thème : radiothérapie pour Flo, cabinet dentaire pour Laura.</span>
+          <span className="rappel-actions">
+            {[['flo', 'Je suis Flo'], ['laura', 'Je suis Laura']].map(([k, v]) => (
+              <button key={k} className="btn-noir" onClick={() => { actions.profil(user.uid, k); setTheme(THEME_DE[k]); choisirTheme(THEME_DE[k]); }}>{v}</button>
+            ))}
+          </span>
+        </div>
+      )}
       {rappel && (
         <div className="bandeau rappel" role="status">
           <span>Pensez à clôturer <b>{nomMois(rappel)}</b> pour le garder dans l'historique.</span>
@@ -175,6 +187,7 @@ export default function App({ user, onLogout }) {
         {onglet === 'epargne' && <Epargne {...ctx} />}
         {onglet === 'maison' && <Maison {...ctx} />}
         {onglet === 'projets' && <Projets {...ctx} />}
+        {onglet === 'revenus' && <Revenus {...ctx} />}
         {onglet === 'releves' && <Releves {...ctx} />}
         {onglet === 'historique' && <Historique {...ctx} />}
       </main>
@@ -199,11 +212,43 @@ function Kpi({ titre, valeur, sous, couleur, sombre }) {
   );
 }
 
+/**
+ * Champ de saisie fluide : la valeur tapée reste dans le champ et n'est envoyée qu'après une courte pause
+ * (ou en quittant le champ). Évite de tout recalculer et synchroniser à chaque lettre, ce qui saccadait sur téléphone.
+ */
+function Saisie({ value, onChange, ...p }) {
+  const [local, setLocal] = useState(value ?? '');
+  const focus = useRef(false);
+  const minuteur = useRef(null);
+  const enAttente = useRef(null);
+  useEffect(() => { if (!focus.current && enAttente.current == null) setLocal(value ?? ''); }, [value]);
+  const envoyer = () => {
+    clearTimeout(minuteur.current);
+    if (enAttente.current == null) return;
+    const v = enAttente.current;
+    enAttente.current = null;
+    onChange({ target: { value: v } });
+  };
+  useEffect(() => () => envoyer(), []); // eslint-disable-line
+  return (
+    <input {...p} value={local}
+      onFocus={() => { focus.current = true; }}
+      onBlur={() => { focus.current = false; envoyer(); }}
+      onChange={(ev) => {
+        const v = ev.target.value;
+        setLocal(v);
+        enAttente.current = v;
+        clearTimeout(minuteur.current);
+        minuteur.current = setTimeout(envoyer, 600);
+      }} />
+  );
+}
+
 function Champ({ id, label, ...p }) {
   return (
     <div className="pile serre">
       <label htmlFor={id} className="lbl">{label}</label>
-      <input id={id} className="in" {...p} />
+      <Saisie id={id} className="in" {...p} />
     </div>
   );
 }
@@ -267,8 +312,8 @@ function Budget({ data, s, b, detail, setReglage, liste }) {
               const p = partage(x.amount, x.owner, b.rf);
               return (
                 <div className="ligne" key={x.id}>
-                  <input className="in cellule" aria-label="Nom de la dépense" value={x.label} maxLength={120} onChange={L.maj(x.id, 'label')} />
-                  <label className="mobile-lbl"><span>Montant</span><input className="in cellule d gras" type="number" min="0" inputMode="decimal" aria-label="Montant en euros" value={x.amount} onChange={L.maj(x.id, 'amount')} /></label>
+                  <Saisie className="in cellule" aria-label="Nom de la dépense" value={x.label} maxLength={120} onChange={L.maj(x.id, 'label')} />
+                  <label className="mobile-lbl"><span>Montant</span><Saisie className="in cellule d gras" type="number" min="0" inputMode="decimal" aria-label="Montant en euros" value={x.amount} onChange={L.maj(x.id, 'amount')} /></label>
                   <SelectProprio label="Pour qui" value={x.owner} onChange={L.maj(x.id, 'owner')} />
                   <span className="d c-flo" data-lbl="Flo">{euros(p.flo)}</span>
                   <span className="d c-laura" data-lbl="Laura">{euros(p.laura)}</span>
@@ -376,14 +421,14 @@ function Epargne({ data, s, e, detail, liste, actions, setReglage }) {
           <div className="ligne tete"><span>Placement</span><span>Type</span><span>À qui</span><span className="d">Solde</span><span className="d">Taux %</span><span className="d">Versé/mois</span>{detail && <><span className="d">Net</span><span className="d">Réel</span></>}<span /></div>
           {infos.map(({ x, a }) => (
             <div className="ligne" key={x.id}>
-              <input className="in cellule" aria-label="Nom du placement" value={x.label} maxLength={120} onChange={L.maj(x.id, 'label')} />
+              <Saisie className="in cellule" aria-label="Nom du placement" value={x.label} maxLength={120} onChange={L.maj(x.id, 'label')} />
               <select className="in cellule" aria-label="Type de placement" value={a.type} onChange={choisirType(x)}>
                 {Object.entries(TYPES).map(([k, t]) => <option key={k} value={k}>{t.nom}</option>)}
               </select>
               <SelectProprio label="À qui" value={x.owner} onChange={L.maj(x.id, 'owner')} />
-              <label className="mobile-lbl"><span>Solde</span><input className="in cellule d gras" type="number" min="0" inputMode="decimal" aria-label="Solde en euros" value={x.balance} onChange={L.maj(x.id, 'balance')} /></label>
-              <label className="mobile-lbl"><span>Taux %</span><input className="in cellule d" type="number" min="0" step="0.1" inputMode="decimal" aria-label="Taux annuel brut en %" value={x.rate} onChange={L.maj(x.id, 'rate')} /></label>
-              <label className="mobile-lbl"><span>Versé/mois</span><input className="in cellule d" type="number" min="0" inputMode="decimal" aria-label="Versement mensuel" value={x.monthly} onChange={L.maj(x.id, 'monthly')} /></label>
+              <label className="mobile-lbl"><span>Solde</span><Saisie className="in cellule d gras" type="number" min="0" inputMode="decimal" aria-label="Solde en euros" value={x.balance} onChange={L.maj(x.id, 'balance')} /></label>
+              <label className="mobile-lbl"><span>Taux %</span><Saisie className="in cellule d" type="number" min="0" step="0.1" inputMode="decimal" aria-label="Taux annuel brut en %" value={x.rate} onChange={L.maj(x.id, 'rate')} /></label>
+              <label className="mobile-lbl"><span>Versé/mois</span><Saisie className="in cellule d" type="number" min="0" inputMode="decimal" aria-label="Versement mensuel" value={x.monthly} onChange={L.maj(x.id, 'monthly')} /></label>
               {detail && <span className="d" data-lbl="Net">{pct(a.net, 2)}</span>}
               {detail && <span className={'d gras ' + (a.reel < 0 ? 'c-rouge' : 'c-vert')} data-lbl="Après inflation">{pct(a.reel, 2)}</span>}
               <BoutonSuppr label={x.label} onClick={() => L.supprimer(x)} />
@@ -551,9 +596,9 @@ function Projets({ data, s, e, m, annee, detail, liste }) {
             <div className="ligne tete"><span>Projet</span><span className="d">Coût</span><span className="d">Année</span><span /></div>
             {data.projects.map((x) => (
               <div className="ligne" key={x.id}>
-                <input className="in cellule" aria-label="Nom du projet" value={x.label} maxLength={120} onChange={L.maj(x.id, 'label')} />
-                <label className="mobile-lbl"><span>Coût</span><input className="in cellule d gras" type="number" min="0" inputMode="decimal" aria-label="Coût en euros" value={x.cost} onChange={L.maj(x.id, 'cost')} /></label>
-                <label className="mobile-lbl"><span>Année</span><input className="in cellule d" type="number" min="2000" max="2100" aria-label="Année" value={x.year} onChange={L.maj(x.id, 'year')} /></label>
+                <Saisie className="in cellule" aria-label="Nom du projet" value={x.label} maxLength={120} onChange={L.maj(x.id, 'label')} />
+                <label className="mobile-lbl"><span>Coût</span><Saisie className="in cellule d gras" type="number" min="0" inputMode="decimal" aria-label="Coût en euros" value={x.cost} onChange={L.maj(x.id, 'cost')} /></label>
+                <label className="mobile-lbl"><span>Année</span><Saisie className="in cellule d" type="number" min="2000" max="2100" aria-label="Année" value={x.year} onChange={L.maj(x.id, 'year')} /></label>
                 <BoutonSuppr label={x.label} onClick={() => L.supprimer(x)} />
               </div>
             ))}
@@ -576,6 +621,153 @@ function Projets({ data, s, e, m, annee, detail, liste }) {
   );
 }
 
+/* ---------- Revenus, cabinet de Laura et impôts ---------- */
+let travailleur = null;
+let numero = 0;
+function useFiscal(params) {
+  const cle = JSON.stringify(params);
+  const [etat, setEtat] = useState({ resultat: null, calcul: true, erreur: '' });
+  useEffect(() => {
+    setEtat((e) => ({ ...e, calcul: true }));
+    const t = setTimeout(() => {
+      travailleur ||= new Worker(new URL('./lib/fiscal.worker.js', import.meta.url), { type: 'module' });
+      const id = ++numero;
+      const recu = (ev) => {
+        if (ev.data.id !== id) return;
+        travailleur.removeEventListener('message', recu);
+        setEtat(ev.data.erreur ? { resultat: null, calcul: false, erreur: ev.data.erreur } : { resultat: ev.data.resultat, calcul: false, erreur: '' });
+      };
+      travailleur.addEventListener('message', recu);
+      travailleur.postMessage({ id, params });
+    }, 250);
+    return () => clearTimeout(t);
+  }, [cle]); // eslint-disable-line
+  return etat;
+}
+
+function Revenus({ s, detail, setReglage, actions }) {
+  const modeRecettes = n(s.lauraMode) === 1;
+  const params = {
+    flo: { netMensuel: n(s.salaryFlo), cadre: n(s.floCadre) !== 0 },
+    laura: { mode: modeRecettes ? 'recettes' : 'net', netAnnuel: n(s.salaryLaura) * 12, recettes: n(s.lauraRecettes), charges: n(s.lauraCharges), nonConventionnees: n(s.lauraNonConv), depassements: n(s.lauraDepassements) },
+    enfants: n(s.enfants),
+  };
+  const { resultat: r, calcul, erreur } = useFiscal(params);
+  const pacs = n(s.pacs) === 1;
+  const impot = r ? (pacs ? r.couple : r.separes) : 0;
+  const gain = r ? r.separes - r.couple : 0;
+  const mens = (v) => euros(v / 12);
+  return (
+    <div className="pile large">
+      <div className="carte cabinet">
+        <div className="titre-ligne">
+          <h2><span aria-hidden="true">🦷 </span>Cabinet de Laura</h2>
+          <span className="petit muet">Chirurgien-dentiste libérale · calculs du simulateur de l'Urssaf</span>
+        </div>
+        <div className="segment" role="group" aria-label="Point de départ du calcul">
+          <button aria-pressed={!modeRecettes} onClick={() => actions.reglage('lauraMode', 0)}>Je connais mon revenu net</button>
+          <button aria-pressed={modeRecettes} onClick={() => actions.reglage('lauraMode', 1)}>Je pars de mes recettes</button>
+        </div>
+        {modeRecettes ? (
+          <div className="grille2 serre">
+            <Champ id="l-rec" label="Recettes de l'année (€)" type="number" min="0" step="1000" inputMode="decimal" value={s.lauraRecettes} onChange={setReglage('lauraRecettes')} />
+            <Champ id="l-ch" label="Charges du cabinet sur l'année (€)" type="number" min="0" step="1000" inputMode="decimal" value={s.lauraCharges} onChange={setReglage('lauraCharges')} />
+            <Champ id="l-nc" label="Dont recettes non conventionnées (€)" type="number" min="0" step="500" inputMode="decimal" value={s.lauraNonConv} onChange={setReglage('lauraNonConv')} />
+            <Champ id="l-dep" label="Dépassements d'honoraires (€)" type="number" min="0" step="500" inputMode="decimal" value={s.lauraDepassements} onChange={setReglage('lauraDepassements')} />
+          </div>
+        ) : (
+          <p className="petit muet">Calcul à partir du revenu net de Laura indiqué dans l'onglet Budget : {euros(n(s.salaryLaura))} par mois, soit {euros(n(s.salaryLaura) * 12)} par an. L'appli retrouve les recettes et les cotisations correspondantes.</p>
+        )}
+        {erreur && <p className="bandeau erreur">{erreur}</p>}
+        {!r && !erreur && <p role="status" className="muet">Calcul en cours…</p>}
+        {r && (
+          <div className={'pile' + (calcul ? ' recalcul' : '')}>
+            <div className="grille3">
+              <Kpi titre="Recettes" valeur={euros(r.laura.recettes)} sous={`${mens(r.laura.recettes)} par mois`} />
+              <Kpi titre="Cotisations et contributions" valeur={euros(r.laura.cotisations)} sous={`${r.laura.recettes > 0 ? Math.round((r.laura.cotisations / r.laura.recettes) * 100) : 0} % des recettes · ${mens(r.laura.cotisations)}/mois`} />
+              <Kpi titre="Revenu net avant impôt" valeur={euros(r.laura.net)} sous={`${mens(r.laura.net)} par mois`} couleur="var(--laura-fonce)" />
+            </div>
+            {modeRecettes && Math.abs(r.laura.net / 12 - n(s.salaryLaura)) > 1 && (
+              <p className="bandeau info">
+                Le budget compte {euros(n(s.salaryLaura))} par mois pour Laura. Ce calcul donne {mens(r.laura.net)}.{' '}
+                <button className="lien" onClick={() => actions.reglage('salaryLaura', Math.round(r.laura.net / 12))}>Utiliser {mens(r.laura.net)} dans le budget</button>
+              </p>
+            )}
+            <div className="cotisations">
+              {r.laura.postes.map((x) => (
+                <div className="barre-ligne" key={x.nom}>
+                  <div className="titre-ligne petit"><span>{x.nom}</span><b>{euros(x.montant)}</b></div>
+                  <div className="jauge"><div style={{ width: (x.montant / Math.max(...r.laura.postes.map((y) => y.montant))) * 100 + '%', background: 'var(--laura)' }} /></div>
+                </div>
+              ))}
+            </div>
+            {detail && (
+              <p className="petit muet">
+                Charges déduites : {euros(r.laura.charges)}. L'Assurance maladie prend en charge {euros(r.laura.participationCPAM)} de cotisations (activité conventionnée).
+                Calcul pour une activité exercée toute l'année, hors début d'activité.
+              </p>
+            )}
+          </div>
+        )}
+      </div>
+
+      <div className="carte">
+        <div className="titre-ligne">
+          <h2>Impôt sur le revenu du foyer</h2>
+          <span className="petit muet">Barème 2026 (revenus 2025)</span>
+        </div>
+        <div className="segment" role="group" aria-label="Situation">
+          <button aria-pressed={!pacs} onClick={() => actions.reglage('pacs', 0)}>En union libre</button>
+          <button aria-pressed={pacs} onClick={() => actions.reglage('pacs', 1)}>Pacsés ou mariés</button>
+        </div>
+        {detail && (
+          <div className="grille2 serre">
+            <Champ id="i-enf" label="Enfants à charge" type="number" min="0" max="10" value={s.enfants} onChange={setReglage('enfants')} />
+            <label className="pile serre"><span className="lbl">Statut de Flo</span>
+              <select className="in" value={n(s.floCadre) === 0 ? 0 : 1} onChange={(ev) => actions.reglage('floCadre', Number(ev.target.value))}>
+                <option value={1}>Salarié cadre</option><option value={0}>Salarié non cadre</option>
+              </select>
+            </label>
+          </div>
+        )}
+        {r && (
+          <div className={'pile' + (calcul ? ' recalcul' : '')}>
+            <div className="grille3">
+              <div className="carte kpi sombre">
+                <div className="lbl">Impôt du foyer</div>
+                <div className="grand">{euros(impot)}<span className="petit"> /an</span></div>
+                <div className="petit muet">{mens(impot)} par mois · {pct(impot / Math.max(1, r.flo.net + r.laura.net))} de vos revenus nets</div>
+              </div>
+              <Kpi titre="Part de Flo" valeur={euros(pacs ? impot * r.partFloCouple : r.flo.impotSeul)} sous={`${mens(pacs ? impot * r.partFloCouple : r.flo.impotSeul)} par mois`} couleur="var(--flo)" />
+              <Kpi titre="Part de Laura" valeur={euros(pacs ? impot * (1 - r.partFloCouple) : r.laura.impotSeule)} sous={`${mens(pacs ? impot * (1 - r.partFloCouple) : r.laura.impotSeule)} par mois`} couleur="var(--laura-fonce)" />
+            </div>
+            {gain > 1 && (
+              <p className={'bandeau ' + (pacs ? 'bon' : 'info')}>
+                {pacs
+                  ? `En déclarant ensemble, vous payez ${euros(gain)} de moins par an qu'en union libre.`
+                  : `Pacsés ou mariés, vous paieriez ${euros(r.couple)} au lieu de ${euros(r.separes)} : ${euros(gain)} de moins par an.`}
+              </p>
+            )}
+            <div className="tableau" style={{ '--cols': '1.6fr 1fr 1fr' }}>
+              <div className="ligne tete"><span /><span className="d c-flo">Flo</span><span className="d c-laura">Laura</span></div>
+              <div className="ligne"><span>Revenu net avant impôt</span><span className="d" data-lbl="Flo">{euros(r.flo.net)}</span><span className="d" data-lbl="Laura">{euros(r.laura.net)}</span></div>
+              {detail && <div className="ligne"><span>Salaire brut</span><span className="d" data-lbl="Flo">{euros(r.flo.brut)}</span><span className="d muet" data-lbl="Laura">—</span></div>}
+              {detail && <div className="ligne"><span>Net imposable</span><span className="d" data-lbl="Flo">{euros(r.flo.netImposable)}</span><span className="d" data-lbl="Laura">{euros(r.laura.imposable)}</span></div>}
+              {detail && <div className="ligne"><span>Abattement de 10 % (frais)</span><span className="d" data-lbl="Flo">− {euros(r.flo.abattement)}</span><span className="d muet" data-lbl="Laura">—</span></div>}
+              <div className="ligne"><span>Revenu imposable</span><span className="d gras" data-lbl="Flo">{euros(r.flo.imposable)}</span><span className="d gras" data-lbl="Laura">{euros(r.laura.imposable)}</span></div>
+              <div className="ligne"><span>Impôt en déclarant seul</span><span className="d" data-lbl="Flo">{euros(r.flo.impotSeul)}</span><span className="d" data-lbl="Laura">{euros(r.laura.impotSeule)}</span></div>
+            </div>
+            <p className="petit muet">
+              Le salaire de Flo est pris comme un net mensuel avant prélèvement à la source. En couple, la part de chacun est calculée au prorata du revenu imposable.
+              Estimation : elle ne tient pas compte des réductions d'impôt (dons, emploi à domicile…) ni des autres revenus.
+            </p>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
 /* ---------- Relevés bancaires ---------- */
 const AUTRES_CATS = ['Revenus', 'Virements internes', 'Autres dépenses'];
 
@@ -583,6 +775,7 @@ function Releves({ data, detail, actions, setToast }) {
   const [compte, setCompte] = useState('commun');
   const [apercu, setApercu] = useState(null);
   const [erreurCSV, setErreurCSV] = useState('');
+  const [lecture, setLecture] = useState(false);
   const tousMois = moisReleves(data.releves);
   const [choix, setChoix] = useState(null);
   const moisVu = choix && tousMois.includes(choix) ? choix : tousMois[0];
@@ -596,13 +789,27 @@ function Releves({ data, detail, actions, setToast }) {
     ev.target.value = '';
     if (!f) return;
     setErreurCSV('');
+    setLecture(true);
     try {
       const brut = await f.arrayBuffer();
-      let texte = new TextDecoder('utf-8').decode(brut);
-      if (texte.includes('\uFFFD')) texte = new TextDecoder('windows-1252').decode(brut); // vieux exports bancaires
-      const ops = lireCSV(texte).map((o) => ({ ...o, categorie: categoriser(o, postes, regles) }));
-      setApercu({ ops, compte, fichier: f.name });
+      let lus, cpt = compte, note = '';
+      if (/\.pdf$/i.test(f.name) || f.type === 'application/pdf') {
+        const r = lireRelevePDF(await textePDF(new Uint8Array(brut)));
+        lus = r.ops;
+        if (r.commun) { cpt = 'commun'; note = 'Compte joint reconnu : enregistré comme compte commun.'; }
+      } else {
+        let texte = new TextDecoder('utf-8').decode(brut);
+        if (texte.includes('\uFFFD')) texte = new TextDecoder('windows-1252').decode(brut); // vieux exports bancaires
+        lus = lireCSV(texte);
+      }
+      // Virements entre vos comptes (déjà importés) : pas des dépenses.
+      const autres = Object.entries(data.releves).filter(([k]) => !k.endsWith('_' + cpt))
+        .flatMap(([, r]) => r.ops.map((o) => ({ date: o.d, montant: o.m })));
+      const internes = virementsInternes(lus, autres);
+      const ops = lus.map((o, i) => ({ ...o, categorie: internes.has(i) ? 'Virements internes' : categoriser(o, postes, regles) }));
+      setApercu({ ops, compte: cpt, fichier: f.name, note: [note, internes.size ? `${internes.size} virement${internes.size > 1 ? 's' : ''} entre vos comptes repéré${internes.size > 1 ? 's' : ''}.` : ''].filter(Boolean).join(' ') });
     } catch (x) { setErreurCSV(x.message || 'Fichier illisible.'); }
+    setLecture(false);
   };
   const retenir = (libelle, cat) => {
     const mot = motCle(libelle);
@@ -617,9 +824,17 @@ function Releves({ data, detail, actions, setToast }) {
     const parMois = {};
     for (const o of apercu.ops) (parMois[cleReleve(o.date.slice(0, 7), apercu.compte)] ||= []).push({ d: o.date, l: o.libelle, m: o.montant, c: o.categorie });
     const maj = Object.fromEntries(Object.entries(parMois).map(([k, ops]) => [k, fusionner(data.releves[k]?.ops, ops)]));
+    // Côté autre compte, le virement correspondant devient aussi un virement interne.
+    const nouveaux = apercu.ops.map((o) => ({ date: o.date, montant: o.montant }));
+    for (const [k, r] of Object.entries(data.releves)) {
+      if (k.endsWith('_' + apercu.compte) || maj[k]) continue;
+      const liste = r.ops.map((o) => ({ date: o.d, montant: o.m }));
+      const trouves = virementsInternes(liste, nouveaux);
+      if ([...trouves].some((i) => r.ops[i].c !== 'Virements internes')) maj[k] = r.ops.map((o, i) => (trouves.has(i) ? { ...o, c: 'Virements internes' } : o));
+    }
     actions.releves(maj, aPurger({ ...data.releves, ...maj }));
-    setToast({ texte: `${apercu.ops.length} opérations enregistrées sur ${Object.keys(maj).length} mois.` });
-    setChoix(Object.keys(maj).sort().pop().slice(0, 7));
+    setToast({ texte: `${apercu.ops.length} opérations enregistrées.` });
+    setChoix(Object.keys(parMois).sort().pop().slice(0, 7));
     setApercu(null);
   };
   const changerStocke = (o, cat) => {
@@ -647,7 +862,7 @@ function Releves({ data, detail, actions, setToast }) {
       <div className="carte">
         <h2>Importer un relevé bancaire</h2>
         <p className="petit muet">
-          Dans l'espace client de votre banque, téléchargez vos opérations au format CSV (ou « Excel / tableur » en .csv), puis choisissez le fichier ici.
+          Choisissez un relevé PDF (celui que vous téléchargez chaque mois dans l'espace client) ou un export CSV.
           L'appli range chaque opération dans un poste du budget. Corrigez si besoin : elle retient vos choix pour la suite.
           Le fichier reste sur votre appareil, seules les opérations sont enregistrées.
         </p>
@@ -657,7 +872,7 @@ function Releves({ data, detail, actions, setToast }) {
               <option value="commun">Compte commun</option><option value="flo">Compte de Flo</option><option value="laura">Compte de Laura</option>
             </select>
           </label>
-          <label className="btn-noir fichier" style={{ alignSelf: 'flex-end' }}>Choisir le fichier CSV<input type="file" accept=".csv,text/csv,text/plain" onChange={lire} /></label>
+          <label className="btn-noir fichier" style={{ alignSelf: 'flex-end' }}>{lecture ? 'Lecture…' : 'Choisir le relevé (PDF ou CSV)'}<input type="file" accept=".pdf,application/pdf,.csv,text/csv,text/plain" onChange={lire} disabled={lecture} /></label>
         </div>
         {erreurCSV && <p className="bandeau erreur" role="alert">{erreurCSV}</p>}
       </div>
@@ -668,6 +883,7 @@ function Releves({ data, detail, actions, setToast }) {
             <h2>Vérifier avant d'enregistrer</h2>
             <span className="petit muet">{apercu.fichier} · {PROPRIOS[apercu.compte] === 'Commun' ? 'compte commun' : 'compte de ' + PROPRIOS[apercu.compte]} · {apercu.ops.length} opérations</span>
           </div>
+          {apercu.note && <p className="bandeau bon">{apercu.note}</p>}
           <ListeOps ops={apercu.ops.map((o, i) => ({ ...o, i }))} categories={categories} onChange={(o, cat) => changerApercu(o.i, cat)} />
           <div className="titre-ligne" style={{ justifyContent: 'flex-start' }}>
             <button className="btn-noir" onClick={enregistrer}>Enregistrer {apercu.ops.length} opérations</button>

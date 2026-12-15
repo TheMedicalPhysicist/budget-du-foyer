@@ -39,6 +39,7 @@ export function useFoyer(user) {
     ajouter: (liste, ligne) => { const id = nouvelId(); ecrire({ [`${liste}.${id}`]: { ...ligne, order: Date.now() } }); return id; },
     supprimer: (liste, id) => ecrire({ [`${liste}.${id}`]: deleteField() }),
     restaurer: (liste, ligne) => { const { id, ...r } = ligne; ecrire({ [`${liste}.${id}`]: r }); },
+    profil: (uid, qui) => ecrire({ [`profils.${uid}`]: qui }),
     regle: (mot, cat) => ecrire({ [`regles.${cleRegle(mot)}`]: { mot, cat } }),
     oublierRegle: (mot) => ecrire({ [`regles.${cleRegle(mot)}`]: deleteField() }),
     // releves : { cle: ops[] } à écrire ; purger : clés à supprimer

@@ -37,13 +37,13 @@ button:disabled { opacity: .6; cursor: default; }
 .petit { font-size: 13px; }
 .gras { font-weight: 600; }
 .lbl { font-size: 13px; font-weight: 600; color: var(--muet2); }
-.grand { font-family: var(--titre); font-size: 28px; font-weight: 700; line-height: 1.15; }
+.grand { font-family: var(--chiffres, var(--titre)); font-size: 28px; font-weight: 700; line-height: 1.15; }
 .surtitre { font-size: 13px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--muet2); }
 .c-flo { color: var(--flo-txt); } .c-laura { color: var(--laura-txt); } .c-vert { color: var(--vert); } .c-rouge { color: var(--rouge); }
 .fond-flo { background: var(--flo); } .fond-laura { background: var(--laura); }
 .d { text-align: right; }
 
-.carte { background: var(--carte); border-radius: 18px; padding: 20px; display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.carte { background: var(--carte); border-radius: var(--rayon, 18px); border: var(--bord-carte, 0); box-shadow: var(--ombre, none); padding: 20px; display: flex; flex-direction: column; gap: 12px; min-width: 0; }
 .kpi { gap: 4px; }
 .kpi.sombre { background: var(--encre); color: var(--sur-encre); }
 .kpi.sombre .lbl, .kpi.sombre .muet { color: var(--sur-encre-muet); }
@@ -237,4 +237,83 @@ details > summary { cursor: pointer; min-height: 44px; display: flex; align-item
   .ops .ligne:not(.tete) .libelle { grid-column: 2 / 4; }
   .ops .ligne:not(.tete) select { grid-column: 1 / -1; }
   .theme > span { display: none; }
+}
+
+/* Impôts et cabinet */
+.recalcul { opacity: .55; transition: opacity .2s; }
+.cotisations { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 10px 22px; }
+.kpi .grand .petit { font-family: Inter, sans-serif; font-weight: 500; }
+
+/* ---------- Thème radiothérapie (Flo) ---------- */
+:root[data-theme="radio"] {
+  --fond: #07111F; --encre: #E6F4FF; --muet: #9FB4C8; --muet2: #8AA2B8; --ligne: #17304A; --bord: #22476B;
+  --flo: #2F8CFF; --flo-txt: #7CC4FF; --flo-clair: #0E2A47;
+  --laura: #F7A24B; --laura-fonce: #FFB067; --laura-txt: #FFC48A; --laura-clair: #33240F;
+  --vert: #2EE6A6; --vert-clair: #0B3328; --rouge: #FF5D73; --rouge-clair: #3A1520;
+  --carte: #0C1B2E; --carte2: #10233A; --gris: #15314D; --seg: #0F2238; --pointille: #2B5A85;
+  --sur-encre: #04101D; --sur-encre-muet: #3E5A75; --toast-lien: #0A6BD8;
+  --alerte-txt: #FF8A9A; --bon-txt: #5CF2BF; --erreur-txt: #FFB3BE; --laura-tag: #FFC48A; --sur-laura: #14161F;
+  --chiffres: 'JetBrains Mono', ui-monospace, monospace;
+  --rayon: 10px; --bord-carte: 1px solid #16385A;
+  --ombre: 0 0 0 1px rgba(46, 230, 255, .03), 0 8px 30px rgba(0, 0, 0, .35);
+  --accent: #2EE6FF;
+  color-scheme: dark;
+}
+:root[data-theme="radio"] body {
+  background:
+    radial-gradient(circle at 92% -10%, rgba(46, 230, 255, .16) 0 8%, rgba(46, 230, 255, .08) 8% 16%, rgba(47, 140, 255, .06) 16% 26%, rgba(47, 140, 255, .03) 26% 38%, transparent 38%),
+    linear-gradient(rgba(46, 230, 255, .045) 1px, transparent 1px) 0 0 / 32px 32px,
+    linear-gradient(90deg, rgba(46, 230, 255, .045) 1px, transparent 1px) 0 0 / 32px 32px,
+    var(--fond);
+  background-attachment: fixed;
+}
+:root[data-theme="radio"] .surtitre { color: var(--accent); font-family: var(--chiffres); letter-spacing: .14em; }
+:root[data-theme="radio"] .surtitre::before { content: '⌖ ISOCENTRE · '; }
+:root[data-theme="radio"] h1 { letter-spacing: -.01em; }
+:root[data-theme="radio"] h2 { font-family: var(--chiffres); font-size: 17px; text-transform: uppercase; letter-spacing: .06em; }
+:root[data-theme="radio"] h2::before { content: ''; display: inline-block; width: 8px; height: 8px; border: 2px solid var(--accent); border-radius: 50%; margin-right: 10px; vertical-align: 2px; box-shadow: 0 0 8px var(--accent); }
+:root[data-theme="radio"] .onglets button.actif { background: linear-gradient(90deg, #0E6BD8, #12B5D6); color: #fff; border-color: transparent; box-shadow: 0 0 16px rgba(46, 230, 255, .35); }
+:root[data-theme="radio"] .btn-noir { background: linear-gradient(90deg, #0E6BD8, #12B5D6); color: #fff; }
+:root[data-theme="radio"] .kpi.sombre { background: linear-gradient(135deg, #0B4F8F, #0A7A9C); color: #fff; border-color: transparent; }
+:root[data-theme="radio"] .kpi.sombre .lbl, :root[data-theme="radio"] .kpi.sombre .muet { color: #BFE9FF; }
+:root[data-theme="radio"] .jauge > div { box-shadow: 0 0 10px currentColor; }
+:root[data-theme="radio"] .toast { background: #E6F4FF; color: #04101D; }
+
+/* ---------- Thème cabinet dentaire (Laura) ---------- */
+:root[data-theme="dentiste"] {
+  --fond: #FFF0F5; --encre: #3D1730; --muet: #7A4D66; --muet2: #8C5A76; --ligne: #F6D9E6; --bord: #EEC3D6;
+  --flo: #5B7CFA; --flo-txt: #3A55C9; --flo-clair: #E6EBFF;
+  --laura: #FF7EB6; --laura-fonce: #E0458C; --laura-txt: #B0246A; --laura-clair: #FFE0EE;
+  --vert: #1E9E7A; --vert-clair: #DDF6EE; --rouge: #D9365E; --rouge-clair: #FFE1E8;
+  --carte: #FFFFFF; --carte2: #FFF6FA; --gris: #FBE4EE; --seg: #FADDEA; --pointille: #E7A9C4;
+  --sur-encre: #FFFFFF; --sur-encre-muet: #FFD3E7; --toast-lien: #FFB3D6;
+  --alerte-txt: #B5203F; --bon-txt: #137155; --erreur-txt: #9A1B3A; --laura-tag: #9C1F5E; --sur-laura: #3D1730;
+  --titre: 'Quicksand', 'Inter', system-ui, sans-serif;
+  --rayon: 26px; --bord-carte: 1px solid #FBDCEA;
+  --ombre: 0 10px 30px rgba(224, 69, 140, .10);
+  color-scheme: light;
+}
+:root[data-theme="dentiste"] body {
+  background:
+    radial-gradient(circle at 8% 0%, rgba(255, 126, 182, .22), transparent 32%),
+    radial-gradient(circle at 100% 30%, rgba(196, 160, 255, .20), transparent 30%),
+    radial-gradient(rgba(224, 69, 140, .10) 1.2px, transparent 1.6px) 0 0 / 22px 22px,
+    var(--fond);
+  background-attachment: fixed;
+}
+:root[data-theme="dentiste"] h1, :root[data-theme="dentiste"] h2 { font-weight: 700; }
+:root[data-theme="dentiste"] .surtitre { color: var(--laura-fonce); }
+:root[data-theme="dentiste"] .surtitre::before { content: '🦷 ✨ '; }
+:root[data-theme="dentiste"] h1 { background: linear-gradient(90deg, #E0458C, #A55CF0); -webkit-background-clip: text; background-clip: text; color: transparent; }
+:root[data-theme="dentiste"] .onglets button { border-radius: 999px; }
+:root[data-theme="dentiste"] .onglets button.actif, :root[data-theme="dentiste"] .btn-noir { background: linear-gradient(90deg, #F25C9E, #C26BF0); color: #fff; border-color: transparent; box-shadow: 0 6px 16px rgba(224, 69, 140, .28); }
+:root[data-theme="dentiste"] .btn-noir, :root[data-theme="dentiste"] .btn-blanc, :root[data-theme="dentiste"] .ajout, :root[data-theme="dentiste"] .in { border-radius: 16px; }
+:root[data-theme="dentiste"] .kpi.sombre { background: linear-gradient(135deg, #F25C9E, #B46BF0); color: #fff; border-color: transparent; }
+:root[data-theme="dentiste"] .kpi.sombre .lbl, :root[data-theme="dentiste"] .kpi.sombre .muet { color: #FFE6F2; }
+:root[data-theme="dentiste"] .jauge, :root[data-theme="dentiste"] .jauge > div { border-radius: 999px; }
+:root[data-theme="dentiste"] .toast { background: #3D1730; }
+@media (max-width: 720px) {
+  :root[data-theme="dentiste"] .onglets button.actif, :root[data-theme="radio"] .onglets button.actif { background: none; box-shadow: none; color: var(--laura-fonce); }
+  :root[data-theme="radio"] .onglets button.actif { color: var(--accent); }
+  :root[data-theme="radio"] .surtitre::before { content: '⌖ '; }
 }

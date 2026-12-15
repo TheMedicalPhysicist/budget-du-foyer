@@ -5,6 +5,7 @@ export const LISTES = ['expenses', 'savings', 'projects'];
 export const REGLAGES_DEFAUT = {
   salaryFlo: 0, salaryLaura: 0, housePrice: 500000, houseYear: new Date().getFullYear() + 4,
   loanRate: 3.9, loanYears: 25, insuranceRate: 0.3, notaryPct: 7.5, downPct: 10, inflation: 2.9,
+  lauraMode: 0, lauraRecettes: 0, lauraCharges: 0, lauraNonConv: 0, lauraDepassements: 0, pacs: 0, enfants: 0, floCadre: 1,
 };
 
 export const nouvelId = () => 'n' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
@@ -19,6 +20,7 @@ export function versAppli(doc) {
   }
   out.regles = Object.values(doc.regles || {}).filter((r) => r && r.mot && r.cat);
   out.releves = doc.releves || {};
+  out.profils = doc.profils || {};
   return out;
 }
 

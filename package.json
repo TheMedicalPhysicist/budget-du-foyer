@@ -12,6 +12,10 @@
   "license": "ISC",
   "dependencies": {
     "firebase": "^13.5.1",
+    "modele-social": "^11.1.0",
+    "modele-ti": "^0.1.0",
+    "pdfjs-dist": "^6.5.438",
+    "publicodes": "^1.10.4",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
   },
