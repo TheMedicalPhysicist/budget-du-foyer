@@ -16,6 +16,7 @@ export const TITRES_CONNUS = [
   [/cac 40/, 'CAC.PA'],
   [/cellectis/, 'ALCLS.PA'],
   [/valneva/, 'VLA.PA'],
+  [/fermentalg/, 'ALGAE.PA'],
 ];
 export const tickerPour = (nom) => (TITRES_CONNUS.find(([re]) => re.test(sans(nom))) || [null, ''])[1];
 
