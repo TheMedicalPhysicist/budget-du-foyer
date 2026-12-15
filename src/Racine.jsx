@@ -50,5 +50,7 @@ export default function Racine() {
 function messageErreur(e) {
   if (e?.code === 'auth/unauthorized-domain') return "Ce site n'est pas encore autorisé dans Firebase (Authentication > Paramètres > Domaines autorisés).";
   if (e?.code === 'auth/network-request-failed') return 'Pas de connexion internet.';
-  return 'La connexion a échoué. Réessayez.';
+  if (e?.code === 'auth/popup-blocked') return 'La fenêtre de connexion a été bloquée par le navigateur. Autorisez les fenêtres pop-up pour ce site, puis réessayez.';
+  if (e?.code === 'auth/operation-not-allowed') return "La connexion Google n'est pas activée dans Firebase (Authentication > Méthode de connexion).";
+  return `La connexion a échoué (${e?.code || e?.message || 'erreur inconnue'}). Réessayez.`;
 }
