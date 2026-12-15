@@ -1,0 +1,19 @@
+name: Cours du PEA
+on:
+  schedule:
+    - cron: '45 16 * * 1-5'   # 17 h 45 à Paris en hiver, après la clôture de la Bourse
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  cours:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - run: npm install --no-save --no-package-lock firebase-admin@13
+      - run: node scripts/cours-pea.mjs
+        env:
+          FIREBASE_SA: ${{ secrets.FIREBASE_SA }}

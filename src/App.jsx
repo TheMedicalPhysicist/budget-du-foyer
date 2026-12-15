@@ -12,6 +12,7 @@ import {
 } from './lib/releves.js';
 import { cleReleve } from './lib/donnees.js';
 import { lireRelevePDF, textePDF, virementsInternes } from './lib/releve-pdf.js';
+import { estPEA, lireAchatsPEA, portefeuille, cleCours } from './lib/pea.js';
 import { lireTheme, choisirTheme, THEME_DE } from './theme.js';
 
 const PROPRIOS = { commun: 'Commun', flo: 'Flo', laura: 'Laura' };
@@ -49,8 +50,7 @@ const POUBELLE = 'M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14';
 
 export default function App({ user, onLogout }) {
   const { data, auteur, meta, erreur, actions } = useFoyer(user);
-  const cleMode = 'budget-mode-' + (user?.email || 'x');
-  const [detail, setDetail] = useState(() => localStorage.getItem(cleMode) === 'detail');
+  const detail = true; // une seule vue, complète
   const [onglet, setOnglet] = useState('budget');
   const [toast, setToast] = useState(null);
   const [theme, setTheme] = useState(lireTheme);
@@ -64,7 +64,6 @@ export default function App({ user, onLogout }) {
   };
   const aDesDonnees = Boolean(data);
   useEffect(() => { if (aDesDonnees) chargerMois(); }, [aDesDonnees]); // eslint-disable-line
-  useEffect(() => { localStorage.setItem(cleMode, detail ? 'detail' : 'simple'); }, [detail, cleMode]);
   useEffect(() => { if (!toast) return; const t = setTimeout(() => setToast(null), 6000); return () => clearTimeout(t); }, [toast]);
 
   if (data === undefined) return <div className="chargement" role="status">Chargement du budget…</div>;
@@ -129,10 +128,6 @@ export default function App({ user, onLogout }) {
           <div className="muet petit" aria-live="polite"><span className={'pastille ' + etat}>{statut}</span>{derniere && ' · ' + derniere}</div>
         </div>
         <div className="entete-droite">
-          <div className="segment" role="group" aria-label="Niveau de détail">
-            <button aria-pressed={!detail} onClick={() => setDetail(false)}>Vue simple</button>
-            <button aria-pressed={detail} onClick={() => setDetail(true)}>Vue détaillée</button>
-          </div>
           <label className="theme">
             <span className="petit muet">Thème</span>
             <select className="in" value={theme} onChange={(ev) => { setTheme(ev.target.value); choisirTheme(ev.target.value); }}>
@@ -386,7 +381,7 @@ function Anneau({ parts }) {
 }
 
 /* ---------- Épargne ---------- */
-function Epargne({ data, s, e, detail, liste, actions, setReglage }) {
+function Epargne({ data, s, e, detail, liste, actions, setReglage }) { // eslint-disable-line
   const L = liste('savings');
   const cartes = [['flo', 'Épargne de Flo', 'var(--flo)'], ['laura', 'Épargne de Laura', 'var(--laura-fonce)'], ['commun', 'Épargne commune', 'var(--vert)']];
   const infos = data.savings.map((x) => ({ x, a: analyser(x, s.inflation) }));
@@ -439,6 +434,8 @@ function Epargne({ data, s, e, detail, liste, actions, setReglage }) {
         <button className="ajout" onClick={() => L.ajouter({ label: 'Nouveau placement', type: 'livretA', owner: 'commun', balance: 0, rate: TYPES.livretA.taux, monthly: 0 })}>+ Ajouter un placement</button>
       </div>
 
+      <PortefeuillePEA data={data} actions={actions} />
+
       <div className="deux-col">
         <div className="carte principal">
           <h2>Plafonds</h2>
@@ -475,6 +472,83 @@ function Epargne({ data, s, e, detail, liste, actions, setReglage }) {
           </ul>
         </div>
       </div>
+    </div>
+  );
+}
+
+function PortefeuillePEA({ data, actions }) {
+  const [ouvert, setOuvert] = useState(null);
+  const lignes = portefeuille(data.pea.achats, data.pea.cours);
+  if (!lignes.length) {
+    return (
+      <div className="carte">
+        <h2>Portefeuille PEA</h2>
+        <p className="muet">Importez les relevés de votre compte espèces PEA dans l'onglet Relevés : chaque achat d'action ou d'ETF apparaîtra ici, au cours du jour.</p>
+      </div>
+    );
+  }
+  const valorise = lignes.filter((l) => l.valeur != null);
+  const valeur = valorise.reduce((t, l) => t + l.valeur, 0);
+  const investiValorise = valorise.reduce((t, l) => t + l.investi, 0);
+  const investi = lignes.reduce((t, l) => t + l.investi, 0);
+  const pv = valeur - investiValorise;
+  const lignePEA = data.savings.find((x) => analyser(x).type === 'pea');
+  const dateCours = valorise.map((l) => l.coursLe).filter(Boolean).sort().pop();
+  const sansCours = !Object.keys(data.pea.cours).length;
+  const plus = (v) => (v > 0 ? '+ ' : v < 0 ? '− ' : '') + euros(Math.abs(v));
+  return (
+    <div className="carte">
+      <div className="titre-ligne">
+        <h2>Portefeuille PEA</h2>
+        <span className="petit muet">{dateCours ? `Cours du ${new Date(dateCours).toLocaleString('fr-FR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}` : 'Cours pas encore récupérés'}</span>
+      </div>
+      <div className="grille3">
+        <Kpi titre="Valeur actuelle" valeur={valorise.length ? euros(valeur) : '—'} sous={`pour ${euros(investiValorise)} investis`} />
+        <div className={'carte kpi ' + (pv >= 0 ? 'bon' : 'alerte')}>
+          <div className="lbl">Plus ou moins-value</div>
+          <div className="grand">{valorise.length ? plus(pv) : '—'}</div>
+          <div className="petit">{investiValorise > 0 && valorise.length ? pct(pv / investiValorise) : ''} depuis l'achat</div>
+        </div>
+        <Kpi titre="Total investi" valeur={euros(investi)} sous={`${Object.keys(data.pea.achats).length} achats`} />
+      </div>
+      {sansCours && <p className="bandeau info">Les cours arrivent chaque soir de bourse, une fois la mise à jour automatique activée (voir le message de Claude).</p>}
+      <div className="tableau" style={{ '--cols': '2fr 1fr 0.7fr 0.9fr 0.9fr 1fr 1fr' }}>
+        <div className="ligne tete"><span>Titre</span><span>Symbole</span><span className="d">Parts</span><span className="d">Prix moyen</span><span className="d">Cours</span><span className="d">Valeur</span><span className="d">+/−</span></div>
+        {lignes.map((l) => (
+          <div key={l.cles[0]} className="pile serre ligne-pea">
+            <div className="ligne">
+              <button className="lien-titre" onClick={() => setOuvert(ouvert === l.cles[0] ? null : l.cles[0])} aria-expanded={ouvert === l.cles[0]}>
+                <b>{l.nomCours || l.nom}</b><span className="petit muet"> · {l.achats} achat{l.achats > 1 ? 's' : ''}</span>
+              </button>
+              <Saisie className="in cellule" aria-label={'Symbole Yahoo Finance de ' + l.nom} placeholder="ex. DCAM.PA" value={l.ticker} maxLength={20}
+                onChange={(ev) => actions.peaChamp(l.cles, 'ticker', ev.target.value.trim().toUpperCase())} />
+              <span className="d" data-lbl="Parts">{l.inconnu ? '…' : (l.approx ? '≈ ' : '') + l.quantite}</span>
+              <span className="d" data-lbl="Prix moyen">{l.pru != null && !l.inconnu ? centimes(l.pru) : '—'}</span>
+              <span className="d" data-lbl="Cours">{l.cours != null ? centimes(l.cours) : (data.pea.cours[cleCours(l.ticker)]?.erreur ? 'introuvable' : '—')}</span>
+              <span className="d gras" data-lbl="Valeur">{l.valeur != null ? euros(l.valeur) : '—'}</span>
+              <span className={'d gras ' + (l.plusValue > 0 ? 'c-vert' : l.plusValue < 0 ? 'c-rouge' : '')} data-lbl="+/−">{l.pct != null ? (l.pct > 0 ? '+' : '') + pct(l.pct) : '—'}</span>
+            </div>
+            {ouvert === l.cles[0] && (
+              <ul className="detail-mois achats-pea">
+                {l.cles.map((k) => { const a = data.pea.achats[k]; return (
+                  <li key={k}>
+                    <span>{new Date(a.date + 'T12:00:00').toLocaleDateString('fr-FR')} · {centimes(a.montant)}</span>
+                    <label className="petit">Parts <Saisie className="in court" type="number" min="0" step="1" inputMode="numeric" aria-label="Nombre de parts" placeholder={a.quantiteEstimee != null ? String(a.quantiteEstimee) : '?'} value={a.quantite ?? ''} onChange={(ev) => actions.peaChamp([k], 'quantite', ev.target.value)} /></label>
+                    <BoutonSuppr label={'achat du ' + a.date} onClick={() => actions.peaSupprimer([k])} />
+                  </li>
+                ); })}
+                <li className="petit muet">Le nombre de parts est estimé avec le cours du jour d'achat. Corrigez-le si besoin avec votre relevé de titres.</li>
+              </ul>
+            )}
+          </div>
+        ))}
+      </div>
+      {lignePEA && valorise.length > 0 && Math.abs(n(lignePEA.balance) - valeur) >= 1 && (
+        <p className="bandeau info">
+          Le placement « {lignePEA.label} » affiche {euros(n(lignePEA.balance))}.{' '}
+          <button className="lien" onClick={() => actions.champ('savings', lignePEA.id, 'balance', Math.round(valeur))}>Mettre {euros(valeur)}, la valeur actuelle du portefeuille</button>
+        </p>
+      )}
     </div>
   );
 }
@@ -795,6 +869,13 @@ function Releves({ data, detail, actions, setToast }) {
       let lus, cpt = compte, note = '';
       if (/\.pdf$/i.test(f.name) || f.type === 'application/pdf') {
         const r = lireRelevePDF(await textePDF(new Uint8Array(brut)));
+        if (estPEA(r.titulaire)) {
+          const { achats, rembourse } = lireAchatsPEA(r.ops);
+          if (!achats.length) throw new Error('Aucun achat de titres sur ce relevé PEA.');
+          setApercu({ type: 'pea', achats, rembourse, fichier: f.name });
+          setLecture(false);
+          return;
+        }
         lus = r.ops;
         if (r.commun) { cpt = 'commun'; note = 'Compte joint reconnu : enregistré comme compte commun.'; }
       } else {
@@ -877,7 +958,29 @@ function Releves({ data, detail, actions, setToast }) {
         {erreurCSV && <p className="bandeau erreur" role="alert">{erreurCSV}</p>}
       </div>
 
-      {apercu && (
+      {apercu?.type === 'pea' && (() => {
+        const nouveaux = apercu.achats.filter((a) => !data.pea.achats[a.cle]);
+        return (
+          <div className="carte">
+            <div className="titre-ligne"><h2>Relevé du PEA</h2><span className="petit muet">{apercu.fichier} · {apercu.achats.length} achat{apercu.achats.length > 1 ? 's' : ''}</span></div>
+            <p className="petit muet">Ces achats vont dans le portefeuille PEA (onglet Épargne). Le nombre de parts est estimé avec le cours du jour d'achat, puis la valeur suit le cours de chaque titre.</p>
+            <ul className="detail-mois">
+              {apercu.achats.map((a) => (
+                <li key={a.cle}><span>{new Date(a.date + 'T12:00:00').toLocaleDateString('fr-FR')} · {a.nom}{data.pea.achats[a.cle] ? ' (déjà importé)' : ''}</span><span className="tag">{a.ticker || 'symbole à préciser'}</span><b>{centimes(a.montant)}</b></li>
+              ))}
+            </ul>
+            {apercu.rembourse > 0 && <p className="petit muet">Frais de bourse remboursés sur ce relevé : {centimes(apercu.rembourse)}.</p>}
+            <div className="titre-ligne" style={{ justifyContent: 'flex-start' }}>
+              <button className="btn-noir" disabled={!nouveaux.length} onClick={() => { actions.peaAjouter(nouveaux); setToast({ texte: `${nouveaux.length} achat${nouveaux.length > 1 ? 's' : ''} ajouté${nouveaux.length > 1 ? 's' : ''} au PEA.` }); setApercu(null); }}>
+                {nouveaux.length ? `Ajouter ${nouveaux.length} achat${nouveaux.length > 1 ? 's' : ''} au PEA` : 'Tout est déjà importé'}
+              </button>
+              <button className="btn-blanc" onClick={() => setApercu(null)}>Annuler</button>
+            </div>
+          </div>
+        );
+      })()}
+
+      {apercu && apercu.type !== 'pea' && (
         <div className="carte">
           <div className="titre-ligne">
             <h2>Vérifier avant d'enregistrer</h2>

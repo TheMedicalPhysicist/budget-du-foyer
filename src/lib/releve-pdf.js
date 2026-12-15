@@ -33,7 +33,7 @@ export function lireRelevePDF(pages) {
     const m = sans(texte(l)).match(/date d'arrete\s*:\s*(\d{1,2})\s+([a-z]+)\s+(\d{4})/);
     if (m) { an = Number(m[3]); moisArrete = MOIS.indexOf(m[2]) + 1 || 12; break; }
   }
-  const titulaire = toutes.map(texte).find((t) => /compte (cheque|courant|de depot)/.test(sans(t)) && / - /.test(t)) || '';
+  const titulaire = toutes.map(texte).find((t) => / - compte /.test(sans(t))) || '';
   const carteDetaillee = toutes.some((l) => /montant preleve au/.test(sans(texte(l))));
 
   const ops = [];

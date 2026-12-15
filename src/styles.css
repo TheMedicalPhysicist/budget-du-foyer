@@ -268,7 +268,6 @@ details > summary { cursor: pointer; min-height: 44px; display: flex; align-item
   background-attachment: fixed;
 }
 :root[data-theme="radio"] .surtitre { color: var(--accent); font-family: var(--chiffres); letter-spacing: .14em; }
-:root[data-theme="radio"] .surtitre::before { content: '⌖ ISOCENTRE · '; }
 :root[data-theme="radio"] h1 { letter-spacing: -.01em; }
 :root[data-theme="radio"] h2 { font-family: var(--chiffres); font-size: 17px; text-transform: uppercase; letter-spacing: .06em; }
 :root[data-theme="radio"] h2::before { content: ''; display: inline-block; width: 8px; height: 8px; border: 2px solid var(--accent); border-radius: 50%; margin-right: 10px; vertical-align: 2px; box-shadow: 0 0 8px var(--accent); }
@@ -315,5 +314,17 @@ details > summary { cursor: pointer; min-height: 44px; display: flex; align-item
 @media (max-width: 720px) {
   :root[data-theme="dentiste"] .onglets button.actif, :root[data-theme="radio"] .onglets button.actif { background: none; box-shadow: none; color: var(--laura-fonce); }
   :root[data-theme="radio"] .onglets button.actif { color: var(--accent); }
-  :root[data-theme="radio"] .surtitre::before { content: '⌖ '; }
+}
+
+/* Portefeuille PEA */
+.ligne-pea { border-bottom: 1px solid var(--ligne); }
+.ligne-pea > .ligne { border-bottom: 0; }
+.lien-titre { background: none; border: 0; padding: 0; text-align: left; min-height: 44px; cursor: pointer; color: var(--encre); }
+.lien-titre:hover b { text-decoration: underline; }
+.achats-pea { padding: 0 0 10px; }
+.achats-pea label { display: inline-flex; align-items: center; gap: 6px; }
+.achats-pea .in.court { width: 80px; min-height: 36px; }
+@media (max-width: 720px) {
+  .ligne-pea { border: 1px solid var(--ligne); border-radius: 14px; margin-bottom: 8px; }
+  .ligne-pea > .ligne:not(.tete) { border: 0; margin: 0; }
 }

@@ -21,6 +21,7 @@ export function versAppli(doc) {
   out.regles = Object.values(doc.regles || {}).filter((r) => r && r.mot && r.cat);
   out.releves = doc.releves || {};
   out.profils = doc.profils || {};
+  out.pea = { achats: doc.pea?.achats || {}, cours: doc.pea?.cours || {}, majLe: doc.pea?.majLe || null };
   return out;
 }
 
@@ -36,6 +37,7 @@ export function versStockage(d) {
   }
   out.regles = Object.fromEntries((d.regles || []).map((r) => [cleRegle(r.mot), { mot: r.mot, cat: r.cat }]));
   out.releves = d.releves || {};
+  if (d.pea) out.pea = { achats: d.pea.achats || {}, cours: d.pea.cours || {} };
   return out;
 }
 
@@ -74,6 +76,7 @@ export function lireFichier(texte) {
     projects: (d.projects || []).slice(0, 300).map((x) => ({ label: str(x.label), cost: num(x.cost), year: Math.round(num(x.year)) })),
     regles: (Array.isArray(d.regles) ? d.regles : []).slice(0, 500).filter((r) => r && r.mot && r.cat).map((r) => ({ mot: str(r.mot), cat: str(r.cat) })),
     releves: lireReleves(d.releves),
+    pea: lirePEA(d.pea),
   };
 }
 
@@ -90,4 +93,18 @@ function lireReleves(r) {
     };
   }
   return out;
+}
+
+function lirePEA(p) {
+  const achats = {};
+  for (const [k, a] of Object.entries(p?.achats || {}).slice(0, 2000)) {
+    if (!/^[A-Za-z0-9]{1,30}$/.test(k) || !a) continue;
+    achats[k] = {
+      date: String(a.date || '').slice(0, 10), nom: String(a.nom ?? '').slice(0, 120), montant: Number(a.montant) || 0,
+      ticker: String(a.ticker ?? '').slice(0, 20),
+      ...(a.quantite != null && a.quantite !== '' ? { quantite: Number(a.quantite) || 0 } : {}),
+      ...(Number.isFinite(a.quantiteEstimee) ? { quantiteEstimee: a.quantiteEstimee } : {}),
+    };
+  }
+  return { achats, cours: {} };
 }

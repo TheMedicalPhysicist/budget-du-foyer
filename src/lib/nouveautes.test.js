@@ -93,3 +93,37 @@ describe('relevés stockés', () => {
     expect(Object.keys(app.releves).length).toBe(3);
   });
 });
+
+import { lireAchatsPEA, estimerQuantite, portefeuille, tickerPour, estPEA, cleCours } from './pea.js';
+describe('PEA', () => {
+  const ops = [
+    { date: '2026-11-06', libelle: 'Versement 72000000000', montant: 70 },
+    { date: '2026-11-06', libelle: 'Achat Am.pea Msci World Ucits Etf', montant: -6.14 },
+    { date: '2026-11-06', libelle: 'Achat Am.pea Msci World Ucits Etf', montant: -6.14 },
+    { date: '2026-04-20', libelle: 'Achat Valneva Se', montant: -6.15 },
+    { date: '2026-04-21', libelle: 'Virement Régularisation frais bourse Pea', montant: 0.96 },
+  ];
+  it('achats, symboles et frais remboursés', () => {
+    const r = lireAchatsPEA(ops);
+    expect(r.achats.length).toBe(3);
+    expect(new Set(r.achats.map((a) => a.cle)).size).toBe(3);
+    expect(r.achats[0].ticker).toBe('DCAM.PA');
+    expect(r.achats[2].ticker).toBe('VLA.PA');
+    expect(r.rembourse).toBe(0.96);
+    expect(lireAchatsPEA(ops).achats.map((a) => a.cle)).toEqual(r.achats.map((a) => a.cle));
+  });
+  it('quantité estimée', () => {
+    expect(estimerQuantite(6.14, 6.245)).toBe(1);
+    expect(estimerQuantite(13.65, 4.105)).toBe(3);
+    expect(estimerQuantite(6.15, 2.382)).toBe(2);
+    expect(estimerQuantite(10, 0)).toBe(null);
+  });
+  it('portefeuille au cours actuel', () => {
+    const achats = { a: { nom: 'X', ticker: 'DCAM.PA', montant: 6, quantiteEstimee: 1 }, b: { nom: 'X', ticker: 'DCAM.PA', montant: 6, quantite: 2 } };
+    const [l] = portefeuille(achats, { [cleCours('DCAM.PA')]: { prix: 7, le: '2026-12-15' } });
+    expect(l.quantite).toBe(3);
+    expect(l.valeur).toBe(21);
+    expect(l.plusValue).toBe(9);
+  });
+  it('détection', () => { expect(estPEA('Monsieur X - Compte Espèce Pea n° 1')).toBe(true); expect(tickerPour('Cellectis')).toBe('ALCLS.PA'); });
+});
