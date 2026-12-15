@@ -4,7 +4,7 @@
 export const LISTES = ['expenses', 'savings', 'projects'];
 export const REGLAGES_DEFAUT = {
   salaryFlo: 0, salaryLaura: 0, housePrice: 500000, houseYear: new Date().getFullYear() + 4,
-  loanRate: 3.9, loanYears: 25, insuranceRate: 0.3, notaryPct: 7.5, downPct: 10,
+  loanRate: 3.9, loanYears: 25, insuranceRate: 0.3, notaryPct: 7.5, downPct: 10, inflation: 2.9,
 };
 
 export const nouvelId = () => 'n' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
@@ -17,6 +17,8 @@ export function versAppli(doc) {
       .map(([id, v]) => ({ ...v, id }))
       .sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
   }
+  out.regles = Object.values(doc.regles || {}).filter((r) => r && r.mot && r.cat);
+  out.releves = doc.releves || {};
   return out;
 }
 
@@ -30,8 +32,16 @@ export function versStockage(d) {
       out[cle][id && /^[A-Za-z0-9_-]{1,40}$/.test(id) ? id : nouvelId()] = { ...reste, order: i };
     });
   }
+  out.regles = Object.fromEntries((d.regles || []).map((r) => [cleRegle(r.mot), { mot: r.mot, cat: r.cat }]));
+  out.releves = d.releves || {};
   return out;
 }
+
+/** Clé de stockage d'une règle de classement (mot-clé -> poste). */
+export const cleRegle = (mot) => 'r' + Array.from(String(mot).toLowerCase()).reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7).toString(36);
+
+/** Clé d'un relevé : un mois pour un compte. */
+export const cleReleve = (mois, compte) => `${mois}_${compte}`;
 
 /** Point de départ vide, quand aucun fichier n'est importé. */
 export function foyerVide() {
@@ -58,7 +68,24 @@ export function lireFichier(texte) {
     exampleSavings: Boolean(d.exampleSavings),
     settings: Object.fromEntries(Object.keys(REGLAGES_DEFAUT).map((k) => [k, num(d.settings?.[k] ?? REGLAGES_DEFAUT[k])])),
     expenses: d.expenses.slice(0, 300).map((x) => ({ label: str(x.label), amount: num(x.amount), owner: owner(x.owner) })),
-    savings: (d.savings || []).slice(0, 300).map((x) => ({ label: str(x.label), owner: owner(x.owner), balance: num(x.balance), rate: num(x.rate), monthly: num(x.monthly) })),
+    savings: (d.savings || []).slice(0, 300).map((x) => ({ label: str(x.label), owner: owner(x.owner), balance: num(x.balance), rate: num(x.rate), monthly: num(x.monthly), ...(TYPES_OK.includes(x.type) ? { type: x.type } : {}) })),
     projects: (d.projects || []).slice(0, 300).map((x) => ({ label: str(x.label), cost: num(x.cost), year: Math.round(num(x.year)) })),
+    regles: (Array.isArray(d.regles) ? d.regles : []).slice(0, 500).filter((r) => r && r.mot && r.cat).map((r) => ({ mot: str(r.mot), cat: str(r.cat) })),
+    releves: lireReleves(d.releves),
   };
+}
+
+const TYPES_OK = ['livretA', 'ldds', 'lep', 'pel', 'cel', 'pea', 'av', 'cto', 'autre'];
+
+function lireReleves(r) {
+  const out = {};
+  if (!r || typeof r !== 'object') return out;
+  for (const [k, v] of Object.entries(r).slice(0, 60)) {
+    if (!/^\d{4}-\d{2}_(commun|flo|laura)$/.test(k) || !Array.isArray(v?.ops)) continue;
+    out[k] = {
+      mois: k.slice(0, 7), compte: k.slice(8),
+      ops: v.ops.slice(0, 1000).map((o) => ({ d: String(o.d || '').slice(0, 10), l: String(o.l ?? '').slice(0, 120), m: Number(o.m) || 0, c: String(o.c ?? '').slice(0, 120) })),
+    };
+  }
+  return out;
 }

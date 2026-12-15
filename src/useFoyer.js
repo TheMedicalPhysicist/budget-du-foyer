@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { doc, onSnapshot, updateDoc, setDoc, deleteField, serverTimestamp } from 'firebase/firestore';
 import { db } from './firebase.js';
-import { versAppli, versStockage, nouvelId } from './lib/donnees.js';
+import { versAppli, versStockage, nouvelId, cleRegle } from './lib/donnees.js';
 
 export const refFoyer = () => doc(db, 'foyer', 'principal');
 
@@ -39,6 +39,13 @@ export function useFoyer(user) {
     ajouter: (liste, ligne) => { const id = nouvelId(); ecrire({ [`${liste}.${id}`]: { ...ligne, order: Date.now() } }); return id; },
     supprimer: (liste, id) => ecrire({ [`${liste}.${id}`]: deleteField() }),
     restaurer: (liste, ligne) => { const { id, ...r } = ligne; ecrire({ [`${liste}.${id}`]: r }); },
+    regle: (mot, cat) => ecrire({ [`regles.${cleRegle(mot)}`]: { mot, cat } }),
+    oublierRegle: (mot) => ecrire({ [`regles.${cleRegle(mot)}`]: deleteField() }),
+    // releves : { cle: ops[] } à écrire ; purger : clés à supprimer
+    releves: (maj, purger = []) => ecrire({
+      ...Object.fromEntries(Object.entries(maj).map(([k, ops]) => [`releves.${k}`, { ops }])),
+      ...Object.fromEntries(purger.map((k) => [`releves.${k}`, deleteField()])),
+    }),
     remplacerTout: (donnees) => setDoc(refFoyer(), { ...versStockage(donnees), ...signer }),
   };
 
