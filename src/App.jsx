@@ -588,7 +588,7 @@ function Budget({ data, s, b, detail, setReglage, liste }) {
             </div>
           </div>
           <p className="petit muet">« Pour qui » décide du partage : Commun = au prorata des salaires, Flo ou Laura = payé à 100 % par la personne.</p>
-          <div className="tableau" style={{ '--cols': '2.2fr 1fr 1.1fr 0.9fr 0.9fr 44px' }}>
+          <div className="tableau t-depenses" style={{ '--cols': '2.2fr 0.9fr 1.2fr 0.8fr 0.8fr 44px' }}>
             <div className="ligne tete"><span>Dépense</span><span className="d">Montant</span><span>Pour qui</span><span className="d c-flo">Flo</span><span className="d c-laura">Laura</span><span /></div>
             {lignes.map((x) => {
               const p = partage(x.amount, x.owner, b.rf);
@@ -1098,21 +1098,38 @@ function Projets({ data, s, e, m, annee, detail, liste }) {
   }), [e.total, e.mensuel, e.tauxNet, data.projects, annee, s.houseYear, m.apport]);
   const objectifs = progressionObjectifs(proj, data.projects, { apport: m.apport, annee: s.houseYear });
   const max = Math.max(1, ...proj.map((p) => Math.abs(p.solde)));
+  const [anneeVue, setAnneeVue] = useState(null);
+  const vue = proj.find((p) => p.annee === anneeVue);
   return (
     <div className="pile large">
       <div className="carte">
         <div className="titre-ligne"><h2>Notre épargne sur 10 ans</h2><span className="petit muet">Avec {euros(e.mensuel)} versés par mois et {pct(e.tauxNet, 2)} de rendement net</span></div>
         <div className="graphe" role="img" aria-label={proj.map((p) => `${p.annee} : ${euros(p.solde)}`).join(', ')}>
           {proj.map((p) => (
-            <div className="col" key={p.annee}>
+            <button className={'col' + (anneeVue === p.annee ? ' choisie' : '')} key={p.annee} aria-pressed={anneeVue === p.annee} aria-label={`Détail de ${p.annee}`}
+              onClick={() => { vibrer(); setAnneeVue(anneeVue === p.annee ? null : p.annee); }}>
               <span className="val">{Math.abs(p.solde) >= 1000 ? Math.round(p.solde / 1000) + ' k' : Math.round(p.solde)}</span>
               <div className={'baton ' + (p.solde < 0 ? 'neg' : p.evenements.length ? 'evt' : '')} style={{ height: Math.max(2, (Math.abs(p.solde) / max) * 100) + '%' }} />
-            </div>
+            </button>
           ))}
         </div>
         <div className="graphe-axe">
-          {proj.map((p) => <div key={p.annee}>{p.annee}<span>{p.evenements.join(', ')}</span></div>)}
+          {proj.map((p) => <div key={p.annee} className={anneeVue === p.annee ? 'choisie' : ''}>{String(p.annee).slice(2)}{p.evenements.length > 0 && <i className="pastille-evt" title={p.evenements.join(', ')} />}</div>)}
         </div>
+        {vue ? (
+          <div className="detail-annee">
+            <div className="titre-ligne"><b>En {vue.annee}</b><button className="btn-blanc petit-btn" onClick={() => setAnneeVue(null)}>Fermer</button></div>
+            <div className="titre-ligne petit"><span>{vue.annee === annee ? "Épargne aujourd'hui" : 'Épargne au 1er janvier'}</span><span>{euros(vue.debut)}</span></div>
+            {vue.versements > 0 && <div className="titre-ligne petit"><span>Versements de l'année</span><span className="c-vert">+ {euros(vue.versements)}</span></div>}
+            {vue.interets !== 0 && <div className="titre-ligne petit"><span>Intérêts nets</span><span className="c-vert">+ {euros(vue.interets)}</span></div>}
+            {vue.sorties.map((x, i) => (
+              <div className="titre-ligne petit" key={i}><span className="avec-ico"><IconeCat label={x.label} />{x.label}{x.mois ? ` (${MOIS[x.mois - 1]})` : ''}</span><span className="c-rouge">− {euros(x.cout)}</span></div>
+            ))}
+            {vue.sorties.length === 0 && <p className="petit muet">Aucun projet prévu cette année.</p>}
+            <div className="titre-ligne total-annee"><b>Épargne au 31 décembre</b><b className={vue.solde < 0 ? 'c-rouge' : ''}>{euros(vue.solde)}</b></div>
+            {vue.solde < 0 && <p className="petit c-rouge">L'épargne ne suffit pas : il manque {euros(-vue.solde)} cette année.</p>}
+          </div>
+        ) : <p className="petit muet">Touchez une barre pour voir le détail de l'année.</p>}
         <p className="petit muet"><span className="carre vert" /> Épargne <span className="carre orange" /> Année avec un projet <span className="carre rouge" /> L'épargne ne suffit pas</p>
       </div>
       <div className="carte">

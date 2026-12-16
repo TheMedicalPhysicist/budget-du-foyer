@@ -1,6 +1,6 @@
 // Service worker minimal : met en cache les fichiers de l'appli uniquement.
 // Les données passent par Firestore, qui a son propre cache hors ligne.
-const CACHE = 'budget-v17';
+const CACHE = 'budget-v18';
 self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', (e) => {
   e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== CACHE).map((k) => caches.delete(k)))).then(() => self.clients.claim()));

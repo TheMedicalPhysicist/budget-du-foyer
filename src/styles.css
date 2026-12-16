@@ -136,6 +136,7 @@ select.in { font-weight: 600; border: 0; cursor: pointer; }
 .graphe-axe { display: flex; gap: 6px; }
 .graphe-axe div { flex: 1; min-width: 0; text-align: center; font-size: 12px; color: var(--muet2); }
 .graphe-axe span { display: block; font-size: 11px; font-weight: 700; color: var(--laura-txt); overflow-wrap: anywhere; }
+.pastille-evt { display: block; width: 6px; height: 6px; border-radius: 50%; background: var(--laura); margin: 4px auto 0; }
 .histo .col .mois { font-size: 12px; color: var(--muet2); text-transform: capitalize; }
 .pile-baton { width: 100%; max-width: 56px; display: flex; flex-direction: column; border-radius: 6px 6px 0 0; overflow: hidden; min-height: 3px; }
 .histo .col.choisi .pile-baton { outline: 2px solid var(--flo); outline-offset: 2px; }
@@ -611,3 +612,25 @@ button:active:not(:disabled), .ajout:active { transform: scale(.97); transition:
   button:active, .grande-carte:active, .onglet-bas:active svg { transform: none; }
 }
 .placement-nom .petit { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* ===== Projets : détail d'une année ===== */
+.graphe .col { cursor: pointer; border-radius: 8px 8px 0 0; }
+.graphe .col .baton { transition: height .3s, opacity .2s, filter .2s; }
+.graphe:has(.choisie) .col:not(.choisie) .baton { opacity: .4; }
+.graphe .col.choisie .val { color: var(--encre); }
+.graphe-axe .choisie { color: var(--encre); font-weight: 700; }
+.detail-annee { margin-top: 14px; padding: 14px 16px; border: 1px solid var(--ligne); border-radius: 16px; background: var(--carte2); display: flex; flex-direction: column; gap: 8px; animation: deplier .25s ease-out; }
+.detail-annee .total-annee { border-top: 1px solid var(--bord); padding-top: 8px; }
+.detail-annee .ico-cat { width: 26px; height: 26px; }
+
+/* ===== Budget sur téléphone : une dépense = nom / montant + pour qui / parts côte à côte ===== */
+@media (max-width: 760px) {
+  .t-depenses .ligne:not(.tete):not(.pied) { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 44px; }
+  .t-depenses .ligne:not(.tete):not(.pied) > :first-child { grid-column: 1 / 3; }
+  .t-depenses .ligne:not(.tete):not(.pied) > .mobile-lbl { grid-column: 1; }
+  .t-depenses .ligne:not(.tete):not(.pied) > select { grid-column: 2 / 4; align-self: end; }
+  .t-depenses .ligne:not(.tete):not(.pied) > [data-lbl="Flo"] { grid-column: 1; }
+  .t-depenses .ligne:not(.tete):not(.pied) > [data-lbl="Laura"] { grid-column: 2 / 4; }
+  .t-depenses .ligne.pied { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .t-depenses .ligne.pied > span:first-child { grid-column: auto; }
+}

@@ -117,10 +117,13 @@ export function projection({ epargneTotale, mensuel, taux, projets, anneeActuell
     const evs = projets.filter((p) => n(p.year) === y);
     let sortie = sum(evs, (p) => n(p.cost));
     const noms = evs.map((p) => p.label);
-    if (n(maisonAnnee) === y) { sortie += n(apport); noms.push('Maison'); }
-    if (y > anneeActuelle) solde = solde * (1 + n(taux)) + 12 * n(mensuel);
+    const sorties = evs.map((p) => ({ label: p.label, cout: n(p.cost), mois: n(p.month) || null }));
+    if (n(maisonAnnee) === y) { sortie += n(apport); noms.push('Maison'); sorties.push({ label: 'Apport de la maison', cout: n(apport), mois: null }); }
+    const debut = solde;
+    let interets = 0, versements = 0;
+    if (y > anneeActuelle) { interets = solde * n(taux); versements = 12 * n(mensuel); solde = solde + interets + versements; }
     solde -= sortie;
-    out.push({ annee: y, solde, evenements: noms });
+    out.push({ annee: y, solde, evenements: noms, debut, interets, versements, sorties });
   }
   return out;
 }
