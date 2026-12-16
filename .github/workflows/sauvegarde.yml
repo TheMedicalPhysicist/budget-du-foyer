@@ -1,0 +1,19 @@
+name: Sauvegarde mensuelle
+on:
+  schedule:
+    - cron: '0 4 1 * *'   # le 1er de chaque mois, 5 h à Paris
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  sauvegarde:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - run: npm install --no-save --no-package-lock firebase-admin@13
+      - run: node scripts/sauvegarde.mjs
+        env:
+          FIREBASE_SA: ${{ secrets.FIREBASE_SA }}

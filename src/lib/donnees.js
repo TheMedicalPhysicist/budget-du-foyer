@@ -38,6 +38,7 @@ export function versStockage(d) {
   out.regles = Object.fromEntries((d.regles || []).map((r) => [cleRegle(r.mot), { mot: r.mot, cat: r.cat }]));
   out.releves = d.releves || {};
   if (d.pea) out.pea = { achats: d.pea.achats || {}, cours: d.pea.cours || {} };
+  if (d.profils) out.profils = d.profils;
   return out;
 }
 
@@ -77,6 +78,8 @@ export function lireFichier(texte) {
     regles: (Array.isArray(d.regles) ? d.regles : []).slice(0, 500).filter((r) => r && r.mot && r.cat).map((r) => ({ mot: str(r.mot), cat: str(r.cat) })),
     releves: lireReleves(d.releves),
     pea: lirePEA(d.pea),
+    profils: Object.fromEntries(Object.entries(d.profils && typeof d.profils === 'object' ? d.profils : {})
+      .filter(([k, v]) => /^[A-Za-z0-9]{1,128}$/.test(k) && (v === 'flo' || v === 'laura')).slice(0, 10)),
   };
 }
 

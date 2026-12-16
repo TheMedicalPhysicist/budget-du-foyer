@@ -4,7 +4,7 @@ import { db } from './firebase.js';
 import { useFoyer } from './useFoyer.js';
 import { foyerVide, lireFichier } from './lib/donnees.js';
 import {
-  n, budget, epargne, maison, objectifApport, projection, valeurFuture, partage, euros, pct,
+  n, budget, epargne, maison, objectifApport, projection, valeurFuture, partage, euros, pct, scenario,
 } from './lib/calculs.js';
 import { TYPES, analyser, progressionObjectifs } from './lib/placements.js';
 import {
@@ -130,6 +130,25 @@ export default function App({ user, onLogout }) {
       : jour <= 7 && mois.length > 0 && !clos.has(moisPrecedent(courant)) ? moisPrecedent(courant) : null;
   const rappel = aCloturer && rappelMasque !== aCloturer ? aCloturer : null;
   ctx.cloturerMois = aCloturer;
+  // Mois à clôturer avec la clôture guidée : celui du rappel, sinon le mois dernier s'il n'est pas encore clôturé.
+  ctx.moisGuide = mois === null ? null : aCloturer || (!clos.has(moisPrecedent(courant)) ? moisPrecedent(courant) : null);
+  // Clôture : garde une photo du budget du mois dans l'historique.
+  ctx.cloturer = async (m) => {
+    if (clos.has(m) && !window.confirm(`${nomMois(m)} est déjà clôturé. Remplacer par les chiffres actuels ?`)) return false;
+    const snap = {
+      month: m, createdAt: new Date().toISOString(), createdBy: user?.email || '',
+      salaryFlo: n(s.salaryFlo), salaryLaura: n(s.salaryLaura),
+      communes: b.communes, partFlo: b.partFlo, partLaura: b.partLaura, persoFlo: b.persoFlo, persoLaura: b.persoLaura,
+      total: b.total, epargne: e.total, versements: e.mensuel, reel: depenseReelle(data.releves, m),
+      expenses: data.expenses.map((x) => ({ id: x.id, label: x.label, amount: n(x.amount), owner: x.owner })),
+    };
+    try {
+      await setDoc(doc(collection(db, 'foyer', 'principal', 'mois'), m), snap);
+      setToast({ texte: `${nomMois(m).replace(/^./, (c) => c.toUpperCase())} est clôturé et gardé dans l'historique.` });
+      chargerMois();
+      return true;
+    } catch { setToast({ texte: "La clôture n'a pas fonctionné. Réessayez." }); return false; }
+  };
 
   const etat = meta.enAttente ? 'enregistrement' : meta.horsCache ? 'ok' : 'horsligne';
   const statut = { ok: 'Synchronisé', enregistrement: 'Enregistrement…', horsligne: 'Hors ligne : enregistré sur cet appareil' }[etat];
@@ -191,7 +210,7 @@ export default function App({ user, onLogout }) {
           <div className="bandeau rappel" role="status">
             <span>Pensez à clôturer <b>{nomMois(rappel)}</b> pour le garder dans l'historique.</span>
             <span className="rappel-actions">
-              <button className="btn-noir" onClick={() => setOnglet('historique')}>Clôturer maintenant</button>
+              <button className="btn-noir" onClick={() => setOnglet('releves')}>Clôturer maintenant</button>
               <button className="lien" onClick={() => { localStorage.setItem('budget-rappel', rappel); setRappelMasque(rappel); }}>Plus tard</button>
             </span>
           </div>
@@ -698,7 +717,7 @@ function PortefeuillePEA({ data, actions, qui, setToast }) {
 const dureeMois = (m) => (m < 12 ? `${m} mois` : `${Math.floor(m / 12)} an${m >= 24 ? 's' : ''}${m % 12 ? ' et ' + (m % 12) + ' mois' : ''}`);
 
 /* ---------- Maison ---------- */
-function Maison({ s, b, e, m, o, detail, setReglage }) {
+function Maison({ s, b, e, m, o, detail, setReglage, data, annee }) {
   const avance = e.mensuel >= o.besoin;
   return (
     <div className="deux-col">
@@ -752,12 +771,73 @@ function Maison({ s, b, e, m, o, detail, setReglage }) {
             </p>
           )}
         </div>
+        <Simulateur s={s} data={data} e={e} annee={annee} />
       </div>
     </div>
   );
 }
 
 /* ---------- Projets ---------- */
+function Simulateur({ s, data, e, annee }) {
+  const [h, setH] = useState({ hausseFlo: '', hausseLaura: '', enfant: false, coutEnfant: 600, voiture: false, prixVoiture: 20000, anneeVoiture: annee + 1 });
+  const maj = (k) => (ev) => setH({ ...h, [k]: ev.target.type === 'checkbox' ? ev.target.checked : ev.target.value });
+  const r = scenario({
+    settings: s, expenses: data.expenses, savings: data.savings, projects: data.projects,
+    epargneTotale: e.total, tauxNet: e.tauxNet, anneeActuelle: annee, moisActuel: new Date().getMonth() + 1,
+  }, h);
+  const { avant: A, apres: B } = r;
+  const manque = (x) => Math.max(0, x.o.besoin - e.mensuel);
+  const lignes = [
+    ['Reste à vivre de Flo', A.b.resteFlo, B.b.resteFlo, euros, 1],
+    ['Reste à vivre de Laura', A.b.resteLaura, B.b.resteLaura, euros, 1],
+    ["Taux d'endettement pour la maison", A.m.endettement, B.m.endettement, (v) => pct(v), -1],
+    ["À mettre de côté par mois pour l'apport", A.o.besoin, B.o.besoin, euros, -1],
+    ['Manque par mois, avec vos versements actuels', manque(A), manque(B), euros, -1],
+  ];
+  const change = h.hausseFlo || h.hausseLaura || h.enfant || h.voiture;
+  return (
+    <div className="carte">
+      <h2>Et si… ?</h2>
+      <p className="petit muet">Testez un changement de vie et voyez son effet sur votre budget et sur la maison. Rien n'est enregistré.</p>
+      <div className="grille-scenario">
+        <Champ id="sc-flo" label="Hausse du salaire de Flo (€/mois)" type="number" step="50" inputMode="decimal" value={h.hausseFlo} onChange={maj('hausseFlo')} placeholder="0" />
+        <Champ id="sc-laura" label="Hausse du revenu de Laura (€/mois)" type="number" step="50" inputMode="decimal" value={h.hausseLaura} onChange={maj('hausseLaura')} placeholder="0" />
+        <div className="pile serre">
+          <label className="case"><input type="checkbox" checked={h.enfant} onChange={maj('enfant')} /> Un enfant</label>
+          {h.enfant && <Champ id="sc-enf" label="Coût par mois (€)" type="number" min="0" step="50" inputMode="decimal" value={h.coutEnfant} onChange={maj('coutEnfant')} />}
+        </div>
+        <div className="pile serre">
+          <label className="case"><input type="checkbox" checked={h.voiture} onChange={maj('voiture')} /> Une voiture</label>
+          {h.voiture && (
+            <div className="grille2 serre">
+              <Champ id="sc-vp" label="Prix (€)" type="number" min="0" step="1000" inputMode="decimal" value={h.prixVoiture} onChange={maj('prixVoiture')} />
+              <Champ id="sc-va" label="Année" type="number" min={annee} max="2100" value={h.anneeVoiture} onChange={maj('anneeVoiture')} />
+            </div>
+          )}
+        </div>
+      </div>
+      <div className="tableau scenario" style={{ '--cols': '2fr 1fr 1fr' }}>
+        <div className="ligne tete"><span /><span className="d">Aujourd'hui</span><span className="d">Avec ce scénario</span></div>
+        {lignes.map(([nom, a, b2, f, sens]) => {
+          const mieux = Math.abs(b2 - a) < 0.5 ? '' : (b2 - a) * sens > 0 ? 'c-vert' : 'c-rouge';
+          return (
+            <div className="ligne" key={nom}>
+              <span>{nom}</span><span className="d" data-lbl="Aujourd'hui">{f(a)}</span><span className={'d gras ' + mieux} data-lbl="Avec ce scénario">{f(b2)}</span>
+            </div>
+          );
+        })}
+      </div>
+      {change && (
+        <p className={'bandeau ' + (B.m.trop ? 'erreur' : manque(B) > 0 ? 'info' : 'bon')}>
+          {B.m.trop ? `Avec ce scénario, l'endettement dépasse 35 % : les banques risquent de refuser le crédit.`
+            : manque(B) > 0 ? `Avec ce scénario, il faudrait verser ${euros(manque(B))} de plus par mois pour avoir l'apport en ${n(s.houseYear)}.`
+              : `Avec ce scénario, l'apport reste prêt à temps pour ${n(s.houseYear)}.`}
+        </p>
+      )}
+    </div>
+  );
+}
+
 function Projets({ data, s, e, m, annee, detail, liste }) {
   const L = liste('projects');
   const proj = useMemo(() => projection({
@@ -993,7 +1073,9 @@ function Revenus({ s, detail, setReglage, actions }) {
 /* ---------- Relevés bancaires ---------- */
 const AUTRES_CATS = ['Revenus', 'Virements internes', 'Autres dépenses'];
 
-function Releves({ data, detail, actions, setToast }) {
+function Releves({ data, detail, actions, setToast, moisGuide, cloturer }) {
+  const fichierRef = useRef(null);
+  const [validation, setValidation] = useState(false);
   const [compte, setCompte] = useState('commun');
   const [apercu, setApercu] = useState(null);
   const [erreurCSV, setErreurCSV] = useState('');
@@ -1088,6 +1170,54 @@ function Releves({ data, detail, actions, setToast }) {
 
   return (
     <div className="pile large">
+      {moisGuide && (() => {
+        const nom = nomMois(moisGuide);
+        const comptes = [['flo', 'Compte de Flo'], ['laura', 'Compte de Laura'], ['commun', 'Compte commun']]
+          .map(([k, v]) => [k, v, (data.releves[cleReleve(moisGuide, k)]?.ops || []).length]);
+        const importes = comptes.filter((c) => c[2] > 0).length;
+        const aClasser = opsDuMois(data.releves, moisGuide).filter((o) => o.montant < 0 && o.categorie === 'Autres dépenses').length;
+        const etape = importes === 0 ? 1 : 2;
+        return (
+          <div className="carte cloture">
+            <div className="titre-ligne"><h2>Clôturer {nom}</h2><span className="petit muet">3 étapes</span></div>
+            <ol className="etapes">
+              <li className={importes === comptes.length ? 'fait' : etape === 1 ? 'en-cours' : ''}>
+                <b>Importer les relevés de {nom.split(' ')[0]}</b>
+                <ul className="comptes-cloture">
+                  {comptes.map(([k, v, nb]) => (
+                    <li key={k}>
+                      <span>{nb ? '✓ ' : ''}{v}</span>
+                      {nb ? <span className="petit muet">{nb} opérations</span>
+                        : <button className="btn-blanc petit-btn" disabled={lecture} onClick={() => { setCompte(k); setTimeout(() => fichierRef.current?.click(), 0); }}>Importer le PDF</button>}
+                    </li>
+                  ))}
+                </ul>
+                <span className="petit muet">Un compte sans relevé ce mois-ci peut être laissé de côté.</span>
+              </li>
+              <li className={importes && !aClasser ? 'fait' : importes ? 'en-cours' : ''}>
+                <b>Vérifier les catégories</b>
+                {importes === 0 ? <span className="petit muet">Après l'import.</span>
+                  : aClasser ? (
+                    <span className="titre-ligne" style={{ justifyContent: 'flex-start' }}>
+                      <span className="petit">{aClasser} dépense{aClasser > 1 ? 's' : ''} rangée{aClasser > 1 ? 's' : ''} dans « Autres dépenses »</span>
+                      <button className="btn-blanc petit-btn" onClick={() => {
+                        setChoix(moisGuide); setFiltre('tout');
+                        setTimeout(() => { const d = document.getElementById('ops-du-mois'); if (d) { d.open = true; d.scrollIntoView({ behavior: 'smooth' }); } }, 50);
+                      }}>Vérifier</button>
+                    </span>
+                  ) : <span className="petit muet">Toutes les dépenses ont un poste.</span>}
+              </li>
+              <li className={importes ? 'en-cours' : ''}>
+                <b>Valider le mois</b>
+                <span className="petit muet">Garde une photo du budget de {nom} dans l'historique.</span>
+                <button className="btn-noir" disabled={!importes || validation} onClick={async () => { setValidation(true); await cloturer(moisGuide); setValidation(false); }}>
+                  {validation ? 'Enregistrement…' : `Clôturer ${nom}`}
+                </button>
+              </li>
+            </ol>
+          </div>
+        );
+      })()}
       <div className="carte">
         <h2>Importer un relevé bancaire</h2>
         <p className="petit muet">
@@ -1101,7 +1231,7 @@ function Releves({ data, detail, actions, setToast }) {
               <option value="commun">Compte commun</option><option value="flo">Compte de Flo</option><option value="laura">Compte de Laura</option>
             </select>
           </label>
-          <label className="btn-noir fichier" style={{ alignSelf: 'flex-end' }}>{lecture ? 'Lecture…' : 'Choisir le relevé (PDF ou CSV)'}<input type="file" accept=".pdf,application/pdf,.csv,text/csv,text/plain" onChange={lire} disabled={lecture} /></label>
+          <label className="btn-noir fichier" style={{ alignSelf: 'flex-end' }}>{lecture ? 'Lecture…' : 'Choisir le relevé (PDF ou CSV)'}<input ref={fichierRef} type="file" accept=".pdf,application/pdf,.csv,text/csv,text/plain" onChange={lire} disabled={lecture} /></label>
         </div>
         {erreurCSV && <p className="bandeau erreur" role="alert">{erreurCSV}</p>}
       </div>
@@ -1196,7 +1326,7 @@ function Releves({ data, detail, actions, setToast }) {
             <p className="petit muet"><b>Rien de dépensé pour l'instant :</b> {comparaison.filter((x) => x.reel === 0).map((x) => `${x.categorie} (${euros(x.prevu)})`).join(', ')}.</p>
           )}
           <p className="petit muet">Le trait vertical marque le montant prévu. Un compte perso est comparé aux dépenses perso de la personne.</p>
-          <details>
+          <details id="ops-du-mois">
             <summary className="gras">Voir les {ops.length} opérations</summary>
             <ListeOps ops={ops} categories={categories} onChange={changerStocke} />
             <div className="titre-ligne" style={{ justifyContent: 'flex-start' }}>
@@ -1241,32 +1371,35 @@ function ListeOps({ ops, categories, onChange }) {
 }
 
 /* ---------- Historique ---------- */
-function Historique({ data, b, e, user, setToast, detail, actions, mois, chargerMois: charger, cloturerMois }) {
+function Historique({ data, setToast, detail, actions, mois, chargerMois: charger, cloturerMois, cloturer: cloturerMoisFn }) {
   const [choisi, setChoisi] = useState(null);
   const [occupe, setOccupe] = useState(false);
-  const col = collection(db, 'foyer', 'principal', 'mois');
   // Mois à clôturer : celui du rappel (le mois dernier, s'il a été oublié), sinon le mois en cours.
   const courant = cloturerMois || moisCourant();
-  const cloturer = async () => {
-    if (mois?.some((x) => x.month === courant) && !window.confirm(`${nomMois(courant)} est déjà clôturé. Remplacer par les chiffres actuels ?`)) return;
-    setOccupe(true);
-    const snap = {
-      month: courant, createdAt: new Date().toISOString(), createdBy: user?.email || '',
-      salaryFlo: n(data.settings.salaryFlo), salaryLaura: n(data.settings.salaryLaura),
-      communes: b.communes, partFlo: b.partFlo, partLaura: b.partLaura, persoFlo: b.persoFlo, persoLaura: b.persoLaura,
-      total: b.total, epargne: e.total, versements: e.mensuel, reel: depenseReelle(data.releves, courant),
-      expenses: data.expenses.map((x) => ({ id: x.id, label: x.label, amount: n(x.amount), owner: x.owner })),
-    };
+  const cloturer = async () => { setOccupe(true); await cloturerMoisFn(courant); setOccupe(false); };
+  const [sauvegardes, setSauvegardes] = useState(null);
+  useEffect(() => {
+    getDocs(collection(db, 'foyer', 'principal', 'sauvegardes'))
+      .then((snap) => setSauvegardes(snap.docs.map((d) => ({ id: d.id, ...d.data() })).sort((a, c) => c.id.localeCompare(a.id))))
+      .catch(() => setSauvegardes('refus'));
+  }, []);
+  const telecharger = (texte, nom) => {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([texte], { type: 'application/json' }));
+    a.download = nom;
+    a.click();
+    URL.revokeObjectURL(a.href);
+  };
+  const restaurer = async (x) => {
+    if (!window.confirm(`Remettre toutes les données comme le ${new Date(x.creeLe).toLocaleDateString('fr-FR')} ? Les changements faits depuis seront perdus. Les mois clôturés sont conservés.`)) return;
     try {
-      await setDoc(doc(col, courant), snap);
-      setToast({ texte: `${nomMois(courant)} est enregistré dans l'historique.` });
-      charger();
-    } catch { setToast({ texte: "La clôture n'a pas fonctionné. Réessayez." }); }
-    setOccupe(false);
+      await actions.remplacerTout(lireFichier(x.donnees));
+      setToast({ texte: 'Sauvegarde restaurée.' });
+    } catch (err) { setToast({ texte: err.message || 'Restauration impossible.' }); }
   };
   const exporter = () => {
-    const { exampleSavings, settings, expenses, savings, projects, regles, releves } = data;
-    const blob = new Blob([JSON.stringify({ exampleSavings, settings, expenses, savings, projects, regles, releves }, null, 2)], { type: 'application/json' });
+    const { exampleSavings, settings, expenses, savings, projects, regles, releves, pea, profils } = data;
+    const blob = new Blob([JSON.stringify({ exampleSavings, settings, expenses, savings, projects, regles, releves, pea: { achats: pea.achats }, profils }, null, 2)], { type: 'application/json' });
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
     a.download = `budget-du-foyer-${courant}.json`;
@@ -1328,7 +1461,24 @@ function Historique({ data, b, e, user, setToast, detail, actions, mois, charger
       <Evolution mois={mois} releves={data.releves} />
       <div className="carte">
         <h2>Sauvegarde</h2>
-        <p className="petit muet">Téléchargez une copie de vos données, ou remplacez-les par un fichier de sauvegarde.</p>
+        <p className="petit muet">Une sauvegarde est faite automatiquement le 1er de chaque mois. Les 12 dernières sont gardées.</p>
+        {sauvegardes === null && <p className="petit muet" role="status">Chargement…</p>}
+        {sauvegardes === 'refus' && <p className="bandeau info">Les sauvegardes automatiques sont bien faites, mais l'appli n'a pas encore le droit de les lire : il manque une ligne dans les règles Firestore (voir le message de Claude).</p>}
+        {Array.isArray(sauvegardes) && sauvegardes.length === 0 && <p className="muet">Aucune sauvegarde automatique pour l'instant : la première sera faite le 1er du mois.</p>}
+        {Array.isArray(sauvegardes) && sauvegardes.length > 0 && (
+          <ul className="detail-mois">
+            {sauvegardes.map((x) => (
+              <li key={x.id}>
+                <span>{nomMois(x.id).replace(/^./, (c) => c.toUpperCase())} <span className="petit muet">· {Math.max(1, Math.round((x.taille || 0) / 1024))} Ko</span></span>
+                <span className="titre-ligne">
+                  <button className="btn-blanc petit-btn" onClick={() => telecharger(x.donnees, `budget-du-foyer-sauvegarde-${x.id}.json`)}>Télécharger</button>
+                  <button className="btn-blanc petit-btn" onClick={() => restaurer(x)}>Restaurer</button>
+                </span>
+              </li>
+            ))}
+          </ul>
+        )}
+        <p className="petit muet">Vous pouvez aussi télécharger une copie maintenant, ou remplacer les données par un fichier.</p>
         <div className="titre-ligne" style={{ justifyContent: 'flex-start' }}>
           <button className="btn-blanc" onClick={exporter}>Télécharger une sauvegarde</button>
           <label className="btn-blanc fichier">Importer un fichier<input type="file" accept="application/json,.json" onChange={importer} /></label>

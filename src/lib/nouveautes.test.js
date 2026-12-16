@@ -127,3 +127,18 @@ describe('PEA', () => {
   });
   it('détection', () => { expect(estPEA('Monsieur X - Compte Espèce Pea n° 1')).toBe(true); expect(tickerPour('Cellectis')).toBe('ALCLS.PA'); });
 });
+
+describe('sauvegarde mensuelle', () => {
+  it('prépare un document daté, sans les cours ni la date Firestore', async () => {
+    const { preparer } = await import('../../scripts/sauvegarde.mjs');
+    const { id, doc } = preparer({ settings: { salaryFlo: 1 }, expenses: { e1: { label: 'Loyer', amount: 800, owner: 'commun', order: 0 } }, pea: { achats: { a1: { nom: 'X' } }, cours: { X: { prix: 2 } } }, updatedAt: { s: 1 } }, [{ month: '2026-11' }], new Date('2026-12-01T04:00:00Z'));
+    expect(id).toBe('2026-12');
+    const d = JSON.parse(doc.donnees);
+    expect(d.settings.salaryFlo).toBe(1);
+    expect(d.pea.cours).toBeUndefined();
+    expect(d.updatedAt).toBeUndefined();
+    expect(d.moisClotures).toHaveLength(1);
+    const { lireFichier } = await import('./donnees.js');
+    expect(lireFichier(doc.donnees).expenses[0].label).toBe('Loyer');
+  });
+});

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { ratioFlo, budget, maison, objectifApport, projection, valeurFuture, epargne, mensualite } from './calculs.js';
+import { ratioFlo, budget, maison, objectifApport, projection, valeurFuture, epargne, mensualite, scenario } from './calculs.js';
 import { versAppli, versStockage, lireFichier } from './donnees.js';
 
 // Jeu de données fictif (aucun chiffre réel du foyer dans le code).
@@ -85,5 +85,31 @@ describe('stockage', () => {
   });
   it('refuse un fichier qui n\'est pas une sauvegarde', () => {
     expect(() => lireFichier('{"a":1}')).toThrow();
+  });
+});
+
+describe('scenario', () => {
+  const base = {
+    settings: { salaryFlo: 2000, salaryLaura: 3000, housePrice: 300000, houseYear: 2030, loanRate: 4, loanYears: 25, insuranceRate: 0.3, notaryPct: 7.5, downPct: 10 },
+    expenses: [{ label: 'Loyer', amount: 1000, owner: 'commun' }], savings: [], projects: [],
+    epargneTotale: 10000, tauxNet: 0.02, anneeActuelle: 2026, moisActuel: 12,
+  };
+  it('sans hypothèse, avant = après', () => {
+    const r = scenario(base, {});
+    expect(r.apres.b.resteFlo).toBeCloseTo(r.avant.b.resteFlo);
+    expect(r.apres.o.besoin).toBeCloseTo(r.avant.o.besoin);
+  });
+  it('une hausse de salaire baisse le taux d\'endettement', () => {
+    const r = scenario(base, { hausseFlo: 500 });
+    expect(r.apres.m.endettement).toBeLessThan(r.avant.m.endettement);
+    expect(r.apres.b.resteFlo).toBeGreaterThan(r.avant.b.resteFlo);
+  });
+  it('un enfant réduit le reste à vivre de 600 € au total', () => {
+    const r = scenario(base, { enfant: true, coutEnfant: 600 });
+    expect(r.avant.b.resteFlo + r.avant.b.resteLaura - r.apres.b.resteFlo - r.apres.b.resteLaura).toBeCloseTo(600);
+  });
+  it('une voiture avant la maison augmente l\'effort pour l\'apport', () => {
+    const r = scenario(base, { voiture: true, prixVoiture: 8000, anneeVoiture: 2027 });
+    expect(r.apres.o.besoin).toBeGreaterThan(r.avant.o.besoin);
   });
 });

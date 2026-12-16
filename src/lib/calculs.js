@@ -127,3 +127,23 @@ export function projection({ epargneTotale, mensuel, taux, projets, anneeActuell
 
 export const euros = (v) => Math.round(n(v)).toLocaleString('fr-FR') + ' €';
 export const pct = (v, d = 1) => (n(v) * 100).toFixed(d).replace('.', ',') + ' %';
+
+/**
+ * Simulateur « Et si… ? » : recalcule le budget, la maison et l'apport avec des hypothèses
+ * (hausse de salaire, enfant, voiture), sans rien enregistrer.
+ */
+export function scenario({ settings, expenses, savings, projects, epargneTotale, tauxNet, anneeActuelle, moisActuel }, h = {}) {
+  const calc = (s, dep, proj) => {
+    const b = budget(s, dep, savings);
+    const m = maison(s, b.revenus);
+    const o = objectifApport({
+      apport: m.apport, epargneTotale, tauxMoyen: tauxNet, projets: proj,
+      anneeCible: s.houseYear, anneeActuelle, moisActuel,
+    });
+    return { b, m, o };
+  };
+  const s2 = { ...settings, salaryFlo: n(settings.salaryFlo) + n(h.hausseFlo), salaryLaura: n(settings.salaryLaura) + n(h.hausseLaura) };
+  const dep2 = h.enfant ? [...expenses, { label: 'Enfant', amount: n(h.coutEnfant), owner: 'commun' }] : expenses;
+  const proj2 = h.voiture ? [...projects, { label: 'Voiture', cost: n(h.prixVoiture), year: n(h.anneeVoiture) }] : projects;
+  return { avant: calc(settings, expenses, projects), apres: calc(s2, dep2, proj2) };
+}
