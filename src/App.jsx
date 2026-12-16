@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { ICONES, iconeDe, iconePlacement } from './lib/icones.js';
 import { collection, doc, getDocs, setDoc, deleteDoc } from 'firebase/firestore';
 import { db } from './firebase.js';
 import { useFoyer } from './useFoyer.js';
@@ -61,6 +62,37 @@ function Icone({ d, taille = 20 }) {
     <svg aria-hidden="true" width={taille} height={taille} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d={d} /></svg>
   );
 }
+/** Pastille d'icône d'une catégorie (devinée d'après le libellé) ou d'un type de placement. */
+function IconeCat({ label, type, cle }) {
+  const k = cle || (type ? iconePlacement(type) : iconeDe(label));
+  return <span className={'ico-cat ico-' + k} aria-hidden="true"><Icone d={ICONES[k]} taille={16} /></span>;
+}
+
+const sansAnim = () => typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+/** Chiffre qui défile jusqu'à sa valeur (à l'ouverture, puis à chaque changement). */
+function Compteur({ valeur, format = euros, duree = 700 }) {
+  const cible = Number(valeur) || 0;
+  const [v, setV] = useState(() => (sansAnim() ? cible : 0));
+  const depuis = useRef(sansAnim() ? cible : 0);
+  useEffect(() => {
+    if (sansAnim()) { setV(cible); depuis.current = cible; return undefined; }
+    const de = depuis.current, t0 = performance.now();
+    let raf;
+    const pas = (t) => {
+      const k = Math.min(1, (t - t0) / duree), e = 1 - Math.pow(1 - k, 3);
+      const x = de + (cible - de) * e;
+      setV(x); depuis.current = x;
+      if (k < 1) raf = requestAnimationFrame(pas);
+    };
+    raf = requestAnimationFrame(pas);
+    return () => cancelAnimationFrame(raf);
+  }, [cible, duree]);
+  return <span className="compteur">{format(v)}</span>;
+}
+
+/** Petit retour sous le doigt (vibration courte là où le téléphone le permet : Android). */
+function vibrer() { try { navigator.vibrate?.(8); } catch { /* rien */ } }
+
 const centimes = (v) => n(v).toLocaleString('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' €';
 const POUBELLE = 'M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14';
 
@@ -328,7 +360,7 @@ export default function App({ user, onLogout }) {
 
       <nav className="barre-bas" aria-label="Sections principales">
         {MENU_MOBILE.map((k) => ONGLETS.find((x) => x[0] === k)).map(([k, label, ic]) => (
-          <button key={k} className={'onglet-bas' + (k === 'accueil' ? ' centre' : '') + (onglet === k ? ' actif' : '')} aria-current={onglet === k ? 'page' : undefined} onClick={() => ouvrir(k)}>
+          <button key={k} className={'onglet-bas' + (k === 'accueil' ? ' centre' : '') + (onglet === k ? ' actif' : '')} aria-current={onglet === k ? 'page' : undefined} onClick={() => { vibrer(); ouvrir(k); }}>
             <Icone d={ic} /><span className="nav-texte">{label}</span>
           </button>
         ))}
@@ -414,11 +446,11 @@ function Accueil({ s, b, e, m, o, data, setOnglet }) {
   const plafonds = data.savings.map((x) => ({ x, a: analyser(x, s.inflation) })).filter(({ a }) => a.plafond?.atteint);
   const nomDernier = nomMois(moisDernier).split(' ')[0];
   const pctReste = (r, sal) => (sal > 0 ? Math.round((r / sal) * 100) : 0);
-  const Carte = ({ k, titre, valeur, apres, sous, barre, alerte, large, point }) => (
-    <button className={'carte grande-carte' + (large ? ' large' : '')} onClick={() => setOnglet(k)}>
+  const Carte = ({ k, titre, valeur, nombre, format, apres, sous, barre, couleurBarre, alerte, large, point }) => (
+    <button className={'carte grande-carte' + (large ? ' large' : '')} onClick={() => { vibrer(); setOnglet(k); }}>
       <span className="lbl-carte">{point && <span className={'point ' + point} />}{titre}</span>
-      <span className="chiffre">{valeur}{apres && <span className="apres"> {apres}</span>}</span>
-      {barre != null && <span className="barre-prog"><span style={{ width: Math.max(0, Math.min(100, barre * 100)) + '%' }} /></span>}
+      <span className="chiffre">{nombre != null ? <Compteur valeur={nombre} format={format} /> : valeur}{apres && <span className="apres"> {apres}</span>}</span>
+      {barre != null && <span className="barre-prog"><span style={{ width: Math.max(0, Math.min(100, barre * 100)) + '%', ...(couleurBarre ? { background: couleurBarre } : {}) }} /></span>}
       {sous && <span className="sous">{sous}</span>}
       {alerte && <span className="alerte-carte">{alerte} ›</span>}
     </button>
@@ -426,21 +458,21 @@ function Accueil({ s, b, e, m, o, data, setOnglet }) {
 
   return (
     <div className="cartes">
-      <Carte k="epargne" large titre="Épargne totale" valeur={euros(e.total)} sous={`+ ${euros(e.mensuel)} par mois`}
+      <Carte k="epargne" large titre="Épargne totale" nombre={e.total} sous={`+ ${euros(e.mensuel)} par mois`}
         alerte={plafonds.length ? `${plafonds[0].x.label} a atteint son plafond` : null} />
       {ops.length ? (
-        <Carte k="releves" large titre={`Dépenses de ${nomDernier}`} valeur={euros(reel)} apres={`/ ${euros(b.total)} prévus`}
-          barre={b.total > 0 ? reel / b.total : 0}
+        <Carte k="releves" large titre={`Dépenses de ${nomDernier}`} nombre={reel} apres={`/ ${euros(b.total)} prévus`}
+          barre={b.total > 0 ? reel / b.total : 0} couleurBarre={reel > b.total ? 'var(--rouge)' : null}
           alerte={depasse.length ? `${depasse.length} poste${depasse.length > 1 ? 's' : ''} au-dessus du budget` : null}
           sous={depasse.length ? null : 'Tous les postes sont dans le budget'} />
       ) : (
         <Carte k="releves" large titre={`Dépenses de ${nomDernier}`} valeur="—" apres={`/ ${euros(b.total)} prévus`}
           sous={`Importez le relevé de ${nomDernier} pour voir ce qui a été dépensé`} />
       )}
-      <Carte k="maison" large titre="Financement de la maison" valeur={Math.round(o.pct) + ' %'} apres="de l'apport" barre={o.pct / 100}
+      <Carte k="maison" large titre="Financement de la maison" nombre={o.pct} format={(v) => Math.round(v) + ' %'} apres="de l'apport" barre={o.pct / 100}
         sous={`${euros(o.besoin)} à mettre de côté par mois`} alerte={m.trop ? `Endettement de ${pct(m.endettement)} : au-dessus de 35 %` : null} />
-      <Carte k="budget" point="flo" titre="Reste à vivre de Flo" valeur={euros(b.resteFlo)} sous={`${pctReste(b.resteFlo, n(s.salaryFlo))} % du salaire`} />
-      <Carte k="budget" point="laura" titre="Reste à vivre de Laura" valeur={euros(b.resteLaura)} sous={`${pctReste(b.resteLaura, n(s.salaryLaura))} % du salaire`} />
+      <Carte k="budget" point="flo" titre="Reste à vivre de Flo" nombre={b.resteFlo} barre={n(s.salaryFlo) > 0 ? b.resteFlo / n(s.salaryFlo) : 0} couleurBarre="var(--flo)" sous={`${pctReste(b.resteFlo, n(s.salaryFlo))} % du salaire`} />
+      <Carte k="budget" point="laura" titre="Reste à vivre de Laura" nombre={b.resteLaura} barre={n(s.salaryLaura) > 0 ? b.resteLaura / n(s.salaryLaura) : 0} couleurBarre="var(--laura)" sous={`${pctReste(b.resteLaura, n(s.salaryLaura))} % du salaire`} />
     </div>
   );
 }
@@ -449,7 +481,7 @@ function Kpi({ titre, valeur, sous, couleur, sombre }) {
   return (
     <div className={'carte kpi' + (sombre ? ' sombre' : '')}>
       <div className="lbl">{titre}</div>
-      <div className="grand" style={couleur ? { color: couleur } : undefined}>{valeur}</div>
+      <div className="grand" style={couleur ? { color: couleur } : undefined}>{typeof valeur === 'number' ? <Compteur valeur={valeur} /> : valeur}</div>
       <div className="petit muet">{sous}</div>
     </div>
   );
@@ -518,6 +550,13 @@ function Budget({ data, s, b, detail, setReglage, liste }) {
   const reste = communes.slice(5).reduce((a, x) => a + n(x.amount), 0);
   const barres = communes.slice(0, 5).map((x) => ({ label: x.label, v: n(x.amount) })).concat(reste > 0 ? [{ label: 'Autres', v: reste }] : []);
   const max = Math.max(1, ...barres.map((x) => x.v));
+  // Réel du mois dernier (relevés importés) face au prévu, pour la barre sous chaque dépense.
+  const moisDernier = moisPrecedent(moisCourant());
+  const [aReel, reelDe] = useMemo(() => {
+    const ops = opsDuMois(data.releves, moisDernier), r = {};
+    if (ops.length) for (const x of reelContrePrevu(ops, data.expenses)) r[x.categorie] = x.reel;
+    return [ops.length > 0, r];
+  }, [data.releves, data.expenses, moisDernier]);
 
   return (
     <div className="pile large">
@@ -554,13 +593,22 @@ function Budget({ data, s, b, detail, setReglage, liste }) {
             {lignes.map((x) => {
               const p = partage(x.amount, x.owner, b.rf);
               return (
-                <div className="ligne" key={x.id}>
-                  <Saisie className="in cellule" aria-label="Nom de la dépense" value={x.label} maxLength={120} onChange={L.maj(x.id, 'label')} />
+                <div className={'ligne' + (aReel ? ' avec-prog' : '')} key={x.id}>
+                  <span className="avec-ico"><IconeCat label={x.label} /><Saisie className="in cellule" aria-label="Nom de la dépense" value={x.label} maxLength={120} onChange={L.maj(x.id, 'label')} /></span>
                   <label className="mobile-lbl"><span>Montant</span><Saisie className="in cellule d gras" type="number" min="0" inputMode="decimal" aria-label="Montant en euros" value={x.amount} onChange={L.maj(x.id, 'amount')} /></label>
                   <SelectProprio label="Pour qui" value={x.owner} onChange={L.maj(x.id, 'owner')} />
                   <span className="d c-flo" data-lbl="Flo">{euros(p.flo)}</span>
                   <span className="d c-laura" data-lbl="Laura">{euros(p.laura)}</span>
                   <BoutonSuppr label={x.label} onClick={() => L.supprimer(x)} />
+                  {aReel && (() => {
+                    const r = reelDe[x.label] || 0, prevu = n(x.amount), k = prevu > 0 ? r / prevu : r > 0 ? 1 : 0;
+                    return (
+                      <div className="prog-ligne" title={`${nomMois(moisDernier)} : ${euros(r)} dépensés sur ${euros(prevu)} prévus`}>
+                        <div className="jauge fine"><div style={{ width: Math.min(100, k * 100) + '%', background: r > prevu ? 'var(--rouge)' : 'var(--vert)' }} /></div>
+                        <span className={'petit ' + (r > prevu ? 'c-rouge gras' : 'muet')}>{euros(r)} en {nomMois(moisDernier).split(' ')[0]}</span>
+                      </div>
+                    );
+                  })()}
                 </div>
               );
             })}
@@ -575,7 +623,7 @@ function Budget({ data, s, b, detail, setReglage, liste }) {
               <h2>Où va l'argent commun</h2>
               {barres.map((x) => (
                 <div className="barre-ligne" key={x.label}>
-                  <div className="titre-ligne petit"><span>{x.label}</span><span className="muet">{euros(x.v)} · {b.communes > 0 ? Math.round((x.v / b.communes) * 100) : 0} %</span></div>
+                  <div className="titre-ligne petit"><span className="avec-ico"><IconeCat label={x.label} cle={x.label === 'Autres' ? 'autre' : undefined} />{x.label}</span><span className="muet">{euros(x.v)} · {b.communes > 0 ? Math.round((x.v / b.communes) * 100) : 0} %</span></div>
                   <div className="jauge"><div style={{ width: (x.v / max) * 100 + '%', background: 'var(--encre)' }} /></div>
                 </div>
               ))}
@@ -599,7 +647,7 @@ function Personne({ nom, cls, part, perso, vers, reste, salaire }) {
       <div className="titre-ligne petit"><span>Part des dépenses communes</span><b>{euros(part)}</b></div>
       <div className="titre-ligne petit"><span>Dépenses perso</span><b>{euros(perso)}</b></div>
       <div className="titre-ligne petit"><span>Versements épargne</span><b>{euros(vers)}</b></div>
-      <div className="titre-ligne reste"><span>Reste à vivre</span><span className={'grand c-' + cls}>{euros(reste)}</span></div>
+      <div className="titre-ligne reste"><span>Reste à vivre</span><span className={'grand c-' + cls}><Compteur valeur={reste} /></span></div>
       <div className="jauge"><div className={'fond-' + cls} style={{ width: p + '%' }} /></div>
       <div className="petit muet">{Math.round(p)} % du salaire disponible</div>
     </div>
@@ -638,7 +686,7 @@ function Epargne({ data, s, e, detail, liste, actions, setReglage, setToast }) {
     actions.champ('savings', x.id, 'type', t);
     if (!n(x.rate) && TYPES[t].taux) actions.champ('savings', x.id, 'rate', TYPES[t].taux);
   };
-  const cols = detail ? '1.5fr 1.1fr 0.9fr 1fr 0.7fr 0.9fr 0.8fr 0.8fr 44px' : '1.5fr 1.1fr 0.9fr 1fr 0.7fr 0.9fr 44px';
+  const [edition, setEdition] = useState(null);
   const reelMoyen = (1 + e.tauxNet) / (1 + n(s.inflation) / 100) - 1;
   return (
     <div className="pile large">
@@ -649,7 +697,7 @@ function Epargne({ data, s, e, detail, liste, actions, setReglage, setToast }) {
           return (
             <div className="carte kpi" key={k}>
               <div className="lbl">{t}</div>
-              <div className="grand" style={{ color: c }}>{euros(x.total)}</div>
+              <div className="grand" style={{ color: c }}><Compteur valeur={x.total} /></div>
               <div className="petit muet">{Math.round(part)} % de l'épargne · + {euros(x.mensuel)}/mois</div>
               <div className="jauge"><div style={{ width: part + '%', background: c }} /></div>
             </div>
@@ -679,26 +727,68 @@ function Epargne({ data, s, e, detail, liste, actions, setReglage, setToast }) {
         <div className="titre-ligne"><h2>Épargne et placements</h2><span className="petit muet">Rendement moyen {pct(e.taux, 2)} brut, {pct(e.tauxNet, 2)} net</span></div>
         {data.exampleSavings && <p className="bandeau info">Montants d'exemple, remplacez-les par les vôtres.</p>}
         <p className="petit muet">Choisissez le type de chaque placement : l'appli connaît son plafond et sa fiscalité. Le PEA et le compte-titres n'ont pas de taux garanti, le taux est une hypothèse.</p>
-        <div className="tableau" style={{ '--cols': cols }}>
-          <div className="ligne tete"><span>Placement</span><span>Type</span><span>À qui</span><span className="d">Solde</span><span className="d">Taux %</span><span className="d">Versé/mois</span>{detail && <><span className="d">Net</span><span className="d">Réel</span></>}<span /></div>
-          {infos.map(({ x, a }) => (
-            <div className="ligne" key={x.id}>
-              <Saisie className="in cellule" aria-label="Nom du placement" value={x.label} maxLength={120} onChange={L.maj(x.id, 'label')} />
-              <select className="in cellule" aria-label="Type de placement" value={a.type} onChange={choisirType(x)}>
-                {Object.entries(TYPES).map(([k, t]) => <option key={k} value={k}>{t.nom}</option>)}
-              </select>
-              <SelectProprio label="À qui" value={x.owner} onChange={L.maj(x.id, 'owner')} />
-              <label className="mobile-lbl"><span>Solde</span><Saisie className="in cellule d gras" type="number" min="0" inputMode="decimal" aria-label="Solde en euros" value={x.balance} onChange={L.maj(x.id, 'balance')} /></label>
-              <label className="mobile-lbl"><span>Taux %</span><Saisie className="in cellule d" type="number" min="0" step="0.1" inputMode="decimal" aria-label="Taux annuel brut en %" value={x.rate} onChange={L.maj(x.id, 'rate')} /></label>
-              <label className="mobile-lbl"><span>Versé/mois</span><Saisie className="in cellule d" type="number" min="0" inputMode="decimal" aria-label="Versement mensuel" value={x.monthly} onChange={L.maj(x.id, 'monthly')} /></label>
-              {detail && <span className="d" data-lbl="Net">{pct(a.net, 2)}</span>}
-              {detail && <span className={'d gras ' + (a.reel < 0 ? 'c-rouge' : 'c-vert')} data-lbl="Après inflation">{pct(a.reel, 2)}</span>}
-              <BoutonSuppr label={x.label} onClick={() => L.supprimer(x)} />
+        <div className="placements">
+          {infos.map(({ x, a }) => {
+            const ouvert = edition === x.id;
+            return (
+              <div className={'placement' + (ouvert ? ' ouvert' : '')} key={x.id}>
+                <div className="placement-tete">
+                  <IconeCat type={a.type} />
+                  <div className="placement-nom">
+                    <b>{x.label || 'Placement'}</b>
+                    <span className="petit muet">{a.nomType} · {PROPRIOS[x.owner || 'commun']}</span>
+                  </div>
+                  <div className="placement-solde">
+                    <span className="gras">{euros(n(x.balance))}</span>
+                    <span className="petit muet">{pct(a.brut, 2)}{n(x.monthly) > 0 ? ` · + ${euros(n(x.monthly))}/mois` : ''}</span>
+                  </div>
+                  <button className="btn-blanc petit-btn btn-modif" aria-expanded={ouvert} aria-label={(ouvert ? 'Terminer la modification de ' : 'Modifier ') + (x.label || 'ce placement')} onClick={() => { vibrer(); setEdition(ouvert ? null : x.id); }}>
+                    <Icone d={ouvert ? 'M5 12l5 5L20 7' : 'M4 20h4L19 9l-4-4L4 16v4zM13.5 6.5l4 4'} taille={15} /><span>{ouvert ? 'OK' : 'Modifier'}</span>
+                  </button>
+                </div>
+                {detail && !ouvert && (
+                  <div className="placement-infos petit">
+                    <span>Net <b>{pct(a.net, 2)}</b></span>
+                    <span>Après inflation <b className={a.reel < 0 ? 'c-rouge' : 'c-vert'}>{pct(a.reel, 2)}</b></span>
+                  </div>
+                )}
+                {a.plafond && !ouvert && (
+                  <div className="placement-plafond">
+                    <div className="jauge fine"><div style={{ width: a.plafond.pct + '%', background: a.plafond.atteint ? 'var(--rouge)' : 'var(--vert)' }} /></div>
+                    <span className="petit muet">{Math.round(a.plafond.pct)} % du plafond ({euros(a.plafond.montant)})</span>
+                  </div>
+                )}
+                {ouvert && (
+                  <div className="placement-form">
+                    <label><span>Nom</span><Saisie className="in" value={x.label} maxLength={120} onChange={L.maj(x.id, 'label')} /></label>
+                    <label><span>Type</span>
+                      <select className="in" value={a.type} onChange={choisirType(x)}>
+                        {Object.entries(TYPES).map(([k, t]) => <option key={k} value={k}>{t.nom}</option>)}
+                      </select>
+                    </label>
+                    <label><span>À qui</span>
+                      <select className="in" value={x.owner || 'commun'} onChange={L.maj(x.id, 'owner')}>
+                        {Object.entries(PROPRIOS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+                      </select>
+                    </label>
+                    <label><span>Solde (€)</span><Saisie className="in" type="number" min="0" inputMode="decimal" value={x.balance} onChange={L.maj(x.id, 'balance')} /></label>
+                    <label><span>Taux brut (%)</span><Saisie className="in" type="number" min="0" step="0.1" inputMode="decimal" value={x.rate} onChange={L.maj(x.id, 'rate')} /></label>
+                    <label><span>Versé par mois (€)</span><Saisie className="in" type="number" min="0" inputMode="decimal" value={x.monthly} onChange={L.maj(x.id, 'monthly')} /></label>
+                    <button className="btn-blanc c-rouge supprimer-placement" onClick={() => { setEdition(null); L.supprimer(x); }}>Supprimer ce placement</button>
+                  </div>
+                )}
+              </div>
+            );
+          })}
+          <div className="placement total">
+            <div className="placement-tete">
+              <span className="ico-cat" aria-hidden="true"><Icone d={ICONES.epargne} taille={16} /></span>
+              <div className="placement-nom"><b>Total</b>{detail && <span className="petit muet">Net {pct(e.tauxNet, 2)} · après inflation <span className={reelMoyen < 0 ? 'c-rouge' : 'c-vert'}>{pct(reelMoyen, 2)}</span></span>}</div>
+              <div className="placement-solde"><span className="gras">{euros(e.total)}</span><span className="petit muet">{pct(e.taux, 2)} · + {euros(e.mensuel)}/mois</span></div>
             </div>
-          ))}
-          <div className="ligne pied"><span>Total</span><span /><span /><span className="d">{euros(e.total)}</span><span className="d">{pct(e.taux, 2)}</span><span className="d">{euros(e.mensuel)}</span>{detail && <><span className="d">{pct(e.tauxNet, 2)}</span><span className={'d ' + (reelMoyen < 0 ? 'c-rouge' : 'c-vert')}>{pct(reelMoyen, 2)}</span></>}<span /></div>
+          </div>
         </div>
-        <button className="ajout" onClick={() => L.ajouter({ label: 'Nouveau placement', type: 'livretA', owner: 'commun', balance: 0, rate: TYPES.livretA.taux, monthly: 0 })}>+ Ajouter un placement</button>
+        <button className="ajout" onClick={() => setEdition(L.ajouter({ label: 'Nouveau placement', type: 'livretA', owner: 'commun', balance: 0, rate: TYPES.livretA.taux, monthly: 0 }))}>+ Ajouter un placement</button>
       </div>
 
       <PortefeuillePEA data={data} actions={actions} qui="flo" setToast={setToast} />
@@ -1484,7 +1574,7 @@ function Releves({ data, detail, actions, setToast, moisGuide, cloturer }) {
             {comparaison.filter((x) => x.reel > 0).map((x) => (
               <div className="barre-ligne" key={x.categorie}>
                 <div className="titre-ligne petit">
-                  <span className={x.depasse ? 'c-rouge gras' : ''}>{x.depasse && '⚠ '}{x.categorie}</span>
+                  <span className={'avec-ico ' + (x.depasse ? 'c-rouge gras' : '')}><IconeCat label={x.categorie} />{x.depasse && '⚠ '}{x.categorie}</span>
                   <span className="muet">{euros(x.reel)}{x.prevu != null ? ` sur ${euros(x.prevu)} prévus` : ' · hors budget'}</span>
                 </div>
                 <div className="jauge double">
@@ -1525,6 +1615,7 @@ function Releves({ data, detail, actions, setToast, moisGuide, cloturer }) {
                     <ul className="liste-abos">
                       {abos.map((x) => (
                         <li key={x.cle} className={x.actif ? '' : 'inactif'}>
+                          <IconeCat label={nomAbo(x) + ' ' + x.categorie} />
                           <span className="pile serre"><b>{nomAbo(x)}</b><span className="petit muet">{x.categorie} · {x.actif ? `depuis ${x.mois} mois` : 'plus vu sur le dernier relevé'}</span></span>
                           <span className="pile serre d"><b>{centimes(x.montant)}</b><span className="petit muet">{euros(x.parAn)} par an</span></span>
                         </li>

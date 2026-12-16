@@ -535,3 +535,79 @@ h1 { font-size: 32px; }
 /* Pas de zoom : ni double-tap, ni zoom automatique de l'iPhone sur les champs (texte à 16 px minimum) */
 html { touch-action: manipulation; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
 @media (max-width: 760px) { .in, input, select, textarea { font-size: 16px; } }
+
+/* ===== Icônes par catégorie ===== */
+.ico-cat { display: inline-grid; place-items: center; width: 30px; height: 30px; flex: none; border-radius: 10px; color: var(--ico, var(--encre)); background: color-mix(in srgb, var(--ico, var(--encre)) 12%, transparent); }
+.ico-cat svg { width: 16px; height: 16px; }
+.avec-ico { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.avec-ico > .in { flex: 1; min-width: 0; }
+.ico-courses, .ico-repas { --ico: #c2410c; }
+.ico-maison, .ico-banque, .ico-impots { --ico: #475569; }
+.ico-energie, .ico-gaz { --ico: #b45309; }
+.ico-eau, .ico-internet, .ico-telephone, .ico-abonnement { --ico: #0369a1; }
+.ico-assurance, .ico-sante { --ico: #0f766e; }
+.ico-sport, .ico-loisirs, .ico-vacances, .ico-livre { --ico: #6d28d9; }
+.ico-animaux, .ico-cadeau, .ico-vetements { --ico: #be185d; }
+.ico-voiture, .ico-essence { --ico: #1d4ed8; }
+.ico-epargne, .ico-revenus { --ico: #15803d; }
+.ico-virement, .ico-autre { --ico: var(--muet2); }
+:root[data-theme="sombre"] .ico-cat, :root[data-theme="radio"] .ico-cat, :root[data-theme="neon"] .ico-cat { color: color-mix(in srgb, var(--ico, var(--encre)) 55%, white); background: color-mix(in srgb, var(--ico, var(--encre)) 26%, transparent); }
+@media (prefers-color-scheme: dark) { :root[data-theme="auto"] .ico-cat { color: color-mix(in srgb, var(--ico, var(--encre)) 55%, white); background: color-mix(in srgb, var(--ico, var(--encre)) 26%, transparent); } }
+.liste-abos li { gap: 12px; }
+
+/* ===== Barres de progression ===== */
+.jauge.fine { height: 6px; border-radius: 3px; }
+.ligne.avec-prog { row-gap: 4px; }
+.prog-ligne { grid-column: 1 / -1; display: flex; align-items: center; gap: 10px; padding: 0 0 4px 40px; }
+.prog-ligne .jauge { flex: 1; max-width: 340px; }
+.prog-ligne .petit { white-space: nowrap; }
+@media (max-width: 760px) { .prog-ligne { padding-left: 0; grid-row: auto; } }
+
+/* ===== Placements : lecture d'abord ===== */
+.placements { display: flex; flex-direction: column; gap: 10px; margin: 6px 0 4px; }
+.placement { border: 1px solid var(--ligne); border-radius: 16px; padding: 14px 16px; display: flex; flex-direction: column; gap: 10px; background: var(--carte); transition: border-color .2s, box-shadow .2s; }
+.placement.ouvert { border-color: var(--encre); box-shadow: 0 6px 20px rgba(0, 0, 0, .06); }
+.placement.total { background: var(--carte2); border-style: dashed; }
+.placement-tete { display: flex; align-items: center; gap: 12px; }
+.placement-nom { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.placement-nom b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.placement-solde { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; text-align: right; }
+.placement-solde .gras { font-size: 17px; }
+.petit-btn { padding: 6px 12px; min-height: 34px; font-size: 13px; }
+.btn-modif { display: inline-flex; align-items: center; gap: 6px; flex: none; }
+.placement-infos { display: flex; gap: 18px; padding-left: 42px; color: var(--muet); }
+.placement-plafond { display: flex; align-items: center; gap: 10px; padding-left: 42px; }
+.placement-plafond .jauge { flex: 1; max-width: 260px; }
+.placement-form { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; animation: deplier .25s ease-out; }
+.placement-form label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; font-weight: 600; color: var(--muet2); }
+.placement-form .in { width: 100%; }
+.supprimer-placement { grid-column: 1 / -1; justify-self: start; }
+@media (max-width: 760px) {
+  .placement-form { grid-template-columns: 1fr 1fr; }
+  .placement-form label:first-child { grid-column: 1 / -1; }
+  .placement { padding: 12px; }
+  .placement-tete { gap: 10px; }
+  .btn-modif { width: 36px; padding: 0; justify-content: center; }
+  .btn-modif span { display: none; }
+  .placement-infos, .placement-plafond { padding-left: 0; }
+}
+
+/* ===== Petites animations ===== */
+.compteur { font-variant-numeric: tabular-nums; }
+@keyframes pousser { from { transform: scaleX(0); } }
+@keyframes apparaitre { from { opacity: 0; transform: translateY(8px); } }
+.jauge > div:not(.repere), .barre-prog > span { transform-origin: left center; animation: pousser .8s cubic-bezier(.2, .7, .2, 1) backwards; }
+.cartes > .carte, main > .pile > .carte, main > .pile > .grille2, main > .pile > .grille3, main > .pile > .deux-col { animation: apparaitre .35s ease-out backwards; }
+.cartes > :nth-child(2), main > .pile > :nth-child(2) { animation-delay: .04s; }
+.cartes > :nth-child(3), main > .pile > :nth-child(3) { animation-delay: .08s; }
+.cartes > :nth-child(4), main > .pile > :nth-child(4) { animation-delay: .12s; }
+.cartes > :nth-child(5), main > .pile > :nth-child(5) { animation-delay: .16s; }
+button, .grande-carte, .onglet-bas, .ligne-menu, .ajout { -webkit-tap-highlight-color: transparent; }
+button:active:not(:disabled), .ajout:active { transform: scale(.97); transition: transform .08s; }
+.grande-carte:active { transform: scale(.985); }
+.onglet-bas:active svg { transform: scale(.88); transition: transform .08s; }
+@media (prefers-reduced-motion: reduce) {
+  .jauge > div, .barre-prog > span, .partage > .part, .cartes > .carte, main > .pile > *, .placement-form { animation: none !important; }
+  button:active, .grande-carte:active, .onglet-bas:active svg { transform: none; }
+}
+.placement-nom .petit { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

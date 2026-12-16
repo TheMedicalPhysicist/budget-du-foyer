@@ -215,3 +215,18 @@ describe('Apple Pay et remboursements', () => {
     expect(forcer.has(1)).toBe(false);
   });
 });
+
+import { iconeDe, ICONES } from './icones.js';
+describe('icônes par catégorie', () => {
+  it('devine la catégorie depuis le libellé', () => {
+    expect(iconeDe('Courses')).toBe('courses');
+    expect(iconeDe('Croquettes Willow')).toBe('animaux');
+    expect(iconeDe('Assurance voiture')).toBe('assurance');
+    expect(iconeDe('Essence')).toBe('essence');
+    expect(iconeDe('Électricité')).toBe('energie');
+    expect(iconeDe('Repas midi Flo')).toBe('repas');
+    expect(iconeDe('Box internet')).toBe('internet');
+    expect(iconeDe('Truc bizarre')).toBe('autre');
+    expect(ICONES[iconeDe('Loyer')]).toBeTruthy();
+  });
+});
