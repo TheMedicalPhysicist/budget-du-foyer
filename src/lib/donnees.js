@@ -93,7 +93,7 @@ function lireReleves(r) {
     if (!/^\d{4}-\d{2}_(commun|flo|laura)$/.test(k) || !Array.isArray(v?.ops)) continue;
     out[k] = {
       mois: k.slice(0, 7), compte: k.slice(8),
-      ops: v.ops.slice(0, 1000).map((o) => ({ d: String(o.d || '').slice(0, 10), l: String(o.l ?? '').slice(0, 120), m: Number(o.m) || 0, c: String(o.c ?? '').slice(0, 120) })),
+      ops: v.ops.slice(0, 1000).map((o) => ({ d: String(o.d || '').slice(0, 10), l: String(o.l ?? '').slice(0, 120), m: Number(o.m) || 0, c: String(o.c ?? '').slice(0, 120), ...(o.ap ? { ap: 1 } : {}) })),
     };
   }
   return out;

@@ -450,3 +450,4 @@ h1 { font-size: 32px; }
 :root[data-theme="dentiste"] { --accent-nav: #E0458C; }
 :root[data-theme="dentiste"] .onglet-bas.centre svg { color: #fff; box-shadow: 0 8px 20px rgba(224, 69, 140, .35), 0 0 0 5px var(--fond); }
 :root[data-theme="sombre"] .onglet-bas.centre svg { background: var(--flo); color: #fff; }
+.tag-ap { display: inline-block; margin-right: 6px; padding: 1px 6px; border-radius: 6px; font-size: 11px; font-weight: 700; background: var(--encre); color: var(--sur-encre); vertical-align: 1px; }

@@ -177,3 +177,41 @@ describe('notifications', () => {
     expect(aEnvoyer({}, [], new Date('2026-12-15T08:00:00Z'))).toEqual([]);
   });
 });
+
+describe('Apple Pay et remboursements', () => {
+  it('lit les montants envoyés par le raccourci', async () => {
+    const { lireMontantAP } = await import('./releves.js');
+    expect(lireMontantAP('12,50 €')).toBe(12.5);
+    expect(lireMontantAP('€12.50')).toBe(12.5);
+    expect(lireMontantAP('1 234,56 €')).toBe(1234.56);
+    expect(lireMontantAP('1,234.56')).toBe(1234.56);
+    expect(lireMontantAP('abc')).toBeNull();
+  });
+  it('range un achat Apple Pay en dépense perso, puis le remplace par la ligne du relevé', async () => {
+    const { achatsApplePay, rapprocherApplePay } = await import('./releves.js');
+    const ajout = achatsApplePay([{ qui: 'flo', montant: '23,40 €', marchand: 'Boulangerie', date: '2026-12-10T08:12:00+01:00' }], () => 'Courses');
+    expect(ajout['2026-12_flo'][0]).toEqual({ d: '2026-12-10', l: 'Boulangerie', m: -23.4, c: 'Courses', ap: 1 });
+    const { categories, retirer } = rapprocherApplePay([{ date: '2026-12-12', libelle: 'CB BOULANGERIE', montant: -23.4 }, { date: '2026-12-12', libelle: 'CB AUTRE', montant: -9 }], 'flo', { '2026-12_flo': { ops: ajout['2026-12_flo'] } });
+    expect(categories.get(0)).toBe('Courses');
+    expect(categories.has(1)).toBe(false);
+    expect([...retirer['2026-12_flo']]).toEqual([0]);
+  });
+  it('compte un virement du commun vers Flo comme remboursement, des deux côtés', async () => {
+    const { classerVirements, reelContrePrevu, REMB } = await import('./releves.js');
+    const releves = { '2026-12_flo': { ops: [{ d: '2026-12-15', l: 'VIR DE M ET MME', m: 80, c: 'Revenus' }, { d: '2026-12-10', l: 'Boulangerie', m: -80, c: 'Courses', ap: 1 }] } };
+    const commun = [{ date: '2026-12-14', libelle: 'VIR VERS FLO', montant: -80 }, { date: '2026-12-01', libelle: 'VIR SEPA LOYER AGENCE', montant: -800 }];
+    const { forcer, corrections } = classerVirements(commun, 'commun', releves);
+    expect(forcer.get(0)).toBe(REMB);
+    expect(forcer.has(1)).toBe(false);
+    expect(corrections['2026-12_flo'].get(0)).toBe(REMB);
+    // Côté Flo : 80 dépensés, 80 remboursés -> 0 ; côté commun : 80 de dépense commune.
+    const flo = reelContrePrevu([{ montant: 80, categorie: REMB }, { montant: -80, categorie: 'Courses' }], []);
+    expect(flo.reduce((t, x) => t + x.reel, 0)).toBe(0);
+  });
+  it('sans relevé perso, un virement émis par le compte commun est un remboursement', async () => {
+    const { classerVirements, REMB } = await import('./releves.js');
+    const { forcer } = classerVirements([{ date: '2026-12-14', libelle: 'VIREMENT EMIS M FLO', montant: -45 }, { date: '2026-12-14', libelle: 'VIR VERS LIVRET A', montant: -100 }], 'commun', {});
+    expect(forcer.get(0)).toBe(REMB);
+    expect(forcer.has(1)).toBe(false);
+  });
+});

@@ -17,6 +17,17 @@ service cloud.firestore {
       match /sauvegardes/{mois} {
         allow read: if membreDuFoyer();
       }
+      // Achats Apple Pay envoyés par le raccourci de l'iPhone (sans connexion Google) :
+      // seulement avec la clé secrète du foyer (à remplacer, jamais dans ce dépôt), et seulement ces champs.
+      match /applepay/{id} {
+        allow create: if request.resource.data.cle == 'CLE_SECRETE'
+          && request.resource.data.keys().hasOnly(['cle', 'qui', 'montant', 'marchand', 'date'])
+          && request.resource.data.qui in ['flo', 'laura']
+          && request.resource.data.montant is string && request.resource.data.montant.size() < 30
+          && request.resource.data.marchand is string && request.resource.data.marchand.size() < 200
+          && request.resource.data.date is string && request.resource.data.date.size() < 40;
+        allow read, delete: if membreDuFoyer();
+      }
     }
     // Tout le reste est interdit.
     match /{document=**} {

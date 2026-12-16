@@ -114,9 +114,14 @@ export function categoriser(op, postes, reglesPerso = {}) {
 }
 
 /** Réel contre prévu pour un mois : dépenses par catégorie comparées aux postes du budget. */
+/** Virement du compte commun vers le compte perso de Flo ou Laura (remboursement d'achats faits pour le foyer). */
+export const REMB = 'Remboursements';
+
 export function reelContrePrevu(ops, depenses) {
   const reel = {};
   for (const o of ops) {
+    // Remboursement reçu du compte commun : il vient en moins des dépenses.
+    if (o.montant > 0 && o.categorie === REMB) { reel[REMB] = (reel[REMB] || 0) - o.montant; continue; }
     if (o.montant >= 0 || o.categorie === 'Virements internes') continue;
     reel[o.categorie] = (reel[o.categorie] || 0) - o.montant;
   }
@@ -124,7 +129,7 @@ export function reelContrePrevu(ops, depenses) {
   for (const d of depenses) prevu[d.label] = (prevu[d.label] || 0) + (Number(d.amount) || 0);
   const cats = [...new Set([...Object.keys(prevu), ...Object.keys(reel)])];
   return cats.map((c) => ({ categorie: c, prevu: prevu[c] ?? null, reel: reel[c] || 0, depasse: prevu[c] != null && (reel[c] || 0) > prevu[c] }))
-    .filter((x) => x.reel > 0 || (x.prevu ?? 0) > 0)
+    .filter((x) => Math.abs(x.reel) > 0.005 || (x.prevu ?? 0) > 0)
     .sort((a, b) => b.reel - a.reel);
 }
 
@@ -148,7 +153,7 @@ export function fusionner(anciennes = [], nouvelles = []) {
 export function opsDuMois(releves, mois, compte = 'tout') {
   return Object.entries(releves || {})
     .filter(([k]) => k.startsWith(mois + '_') && (compte === 'tout' || k.endsWith('_' + compte)))
-    .flatMap(([k, r]) => (r.ops || []).map((o, i) => ({ cle: k, i, date: o.d, libelle: o.l, montant: o.m, categorie: o.c })));
+    .flatMap(([k, r]) => (r.ops || []).map((o, i) => ({ cle: k, i, date: o.d, libelle: o.l, montant: o.m, categorie: o.c, ...(o.ap ? { ap: 1 } : {}) })));
 }
 
 /** Mois présents dans les relevés, du plus récent au plus ancien. */
@@ -156,7 +161,8 @@ export const moisReleves = (releves) => [...new Set(Object.keys(releves || {}).m
 
 /** Dépenses réelles d'un mois (hors virements internes). */
 export function depenseReelle(releves, mois) {
-  return opsDuMois(releves, mois).reduce((s, o) => (o.montant < 0 && o.categorie !== 'Virements internes' ? s - o.montant : s), 0);
+  return opsDuMois(releves, mois).reduce((s, o) => (o.montant < 0 && o.categorie !== 'Virements internes' ? s - o.montant
+    : o.montant > 0 && o.categorie === REMB ? s - o.montant : s), 0);
 }
 
 /** Clés de relevés trop anciennes (plus de `garder` mois avant le plus récent). */
@@ -178,7 +184,7 @@ export function abonnements(releves, { moisMin = 2, ecartMax = 0.25 } = {}) {
     const mois = k.slice(0, 7);
     tousMois.add(mois);
     for (const o of r.ops || []) {
-      if (!(o.m < 0) || o.c === 'Virements internes') continue;
+      if (!(o.m < 0) || o.c === 'Virements internes' || o.c === REMB) continue;
       const cle = motCle(o.l);
       if (!cle) continue;
       (groupes[cle] ||= []).push({ mois, montant: -o.m, date: o.d, libelle: o.l, categorie: o.c });
@@ -202,4 +208,82 @@ export function abonnements(releves, { moisMin = 2, ecartMax = 0.25 } = {}) {
     });
   }
   return out.sort((a, b) => b.actif - a.actif || b.montant - a.montant);
+}
+
+const jours = (d) => Date.parse(d) / 864e5;
+
+/**
+ * Classe les virements d'un relevé qui vient d'être lu, en les rapprochant des autres comptes déjà importés.
+ * - commun -> perso (remboursement d'un achat fait pour le foyer) : « Remboursements » des deux côtés ;
+ *   la dépense compte pour le commun, et vient en moins des dépenses perso de la personne remboursée.
+ * - les autres virements entre vos comptes : « Virements internes » (ni dépense ni revenu).
+ * Sans le relevé de l'autre compte, un virement émis par le compte commun est compté comme remboursement.
+ * Renvoie la catégorie à forcer pour chaque opération (par index) et les corrections à faire sur les autres comptes.
+ */
+export function classerVirements(ops, compte, releves) {
+  const forcer = new Map();
+  const corrections = {};
+  const autres = Object.entries(releves || {}).filter(([k]) => !k.endsWith('_' + compte));
+  ops.forEach((o, i) => {
+    for (const [k, r] of autres) {
+      const j = (r.ops || []).findIndex((a) => Math.abs(a.m + o.montant) < 0.005 && Math.abs(jours(a.d) - jours(o.date)) <= 3);
+      if (j < 0) continue;
+      const autre = k.slice(8);
+      const remb = (compte === 'commun' && o.montant < 0 && autre !== 'commun') || (compte !== 'commun' && o.montant > 0 && autre === 'commun');
+      const cat = remb ? REMB : 'Virements internes';
+      forcer.set(i, cat);
+      if (r.ops[j].c !== cat) (corrections[k] ||= new Map()).set(j, cat);
+      return;
+    }
+    if (compte === 'commun' && o.montant < 0 && /^\s*(vir|virement)\b/i.test(o.libelle) && !/loyer|epargne|livret|ldds|pel\b/i.test(sans(o.libelle))) forcer.set(i, REMB);
+  });
+  return { forcer, corrections };
+}
+
+/** Montant envoyé par le raccourci Apple Pay (« 12,50 € », « €12.50 », « 1 234,5 »…) en nombre positif. */
+export function lireMontantAP(v) {
+  let t = String(v ?? '').replace(/[\s\u00a0\u202f€$£]|EUR/gi, '');
+  if (t.includes(',') && t.includes('.')) t = t.lastIndexOf(',') > t.lastIndexOf('.') ? t.replace(/\./g, '').replace(',', '.') : t.replace(/,/g, '');
+  else t = t.replace(',', '.');
+  const n = Math.abs(Number(t.replace(/[^0-9.-]/g, '')));
+  return Number.isFinite(n) && n > 0 ? Math.round(n * 100) / 100 : null;
+}
+
+/**
+ * Achats Apple Pay reçus de l'iPhone -> opérations du compte perso de la personne (marquées ap).
+ * `docs` : [{ qui, montant, marchand, date }]. Renvoie { cle de relevé: ops à ajouter }.
+ */
+export function achatsApplePay(docs, categoriserFn, aujourdhui = new Date().toISOString().slice(0, 10)) {
+  const out = {};
+  for (const x of docs) {
+    const montant = lireMontantAP(x.montant);
+    if (!montant || !['flo', 'laura'].includes(x.qui)) continue;
+    const d = /^\d{4}-\d{2}-\d{2}/.test(String(x.date)) ? String(x.date).slice(0, 10) : aujourdhui;
+    const l = String(x.marchand || 'Achat Apple Pay').slice(0, 120);
+    const op = { d, l, m: -montant };
+    (out[`${d.slice(0, 7)}_${x.qui}`] ||= []).push({ ...op, c: categoriserFn({ libelle: l, montant: -montant }), ap: 1 });
+  }
+  return out;
+}
+
+/**
+ * Au moment d'importer le relevé d'un compte perso : repère les achats Apple Pay déjà reçus
+ * (même montant, à 5 jours près). La ligne du relevé prend la catégorie de l'achat, qui est retiré pour ne pas compter deux fois.
+ */
+export function rapprocherApplePay(ops, compte, releves) {
+  const pris = new Set();
+  const retirer = {};
+  const categories = new Map();
+  if (compte === 'commun') return { categories, retirer };
+  const candidats = Object.entries(releves || {}).filter(([k]) => k.endsWith('_' + compte))
+    .flatMap(([k, r]) => (r.ops || []).map((o, j) => ({ k, j, o })).filter((x) => x.o.ap));
+  ops.forEach((o, i) => {
+    if (o.montant >= 0) return;
+    const c = candidats.find((x) => !pris.has(x.k + '|' + x.j) && Math.abs(x.o.m - o.montant) < 0.005 && Math.abs(jours(x.o.d) - jours(o.date)) <= 5);
+    if (!c) return;
+    pris.add(c.k + '|' + c.j);
+    (retirer[c.k] ||= new Set()).add(c.j);
+    categories.set(i, c.o.c);
+  });
+  return { categories, retirer };
 }

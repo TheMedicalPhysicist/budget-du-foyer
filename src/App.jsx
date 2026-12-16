@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { collection, doc, getDocs, setDoc } from 'firebase/firestore';
+import { collection, doc, getDocs, setDoc, deleteDoc } from 'firebase/firestore';
 import { db } from './firebase.js';
 import { useFoyer } from './useFoyer.js';
 import { foyerVide, lireFichier } from './lib/donnees.js';
@@ -8,10 +8,10 @@ import {
 } from './lib/calculs.js';
 import { TYPES, analyser, progressionObjectifs } from './lib/placements.js';
 import {
-  lireCSV, categoriser, reelContrePrevu, motCle, fusionner, opsDuMois, moisReleves, depenseReelle, aPurger, abonnements,
+  lireCSV, categoriser, reelContrePrevu, motCle, fusionner, opsDuMois, moisReleves, depenseReelle, aPurger, abonnements, classerVirements, rapprocherApplePay, achatsApplePay, REMB,
 } from './lib/releves.js';
 import { cleReleve } from './lib/donnees.js';
-import { lireRelevePDF, textePDF, virementsInternes } from './lib/releve-pdf.js';
+import { lireRelevePDF, textePDF } from './lib/releve-pdf.js';
 import { estPEA, lireAchatsPEA, portefeuille, cleCours } from './lib/pea.js';
 import { lireTheme, choisirTheme, THEME_DE } from './theme.js';
 
@@ -82,6 +82,32 @@ export default function App({ user, onLogout }) {
   };
   const aDesDonnees = Boolean(data);
   useEffect(() => { if (aDesDonnees) chargerMois(); }, [aDesDonnees]); // eslint-disable-line
+  // Achats Apple Pay envoyés par le raccourci de l'iPhone : rangés en dépense perso de celui qui a payé.
+  const dataRef = useRef(data);
+  dataRef.current = data;
+  const recupererApplePay = async () => {
+    const d = dataRef.current;
+    if (!d) return;
+    try {
+      const snap = await getDocs(collection(db, 'foyer', 'principal', 'applepay'));
+      if (!snap.docs.length) return;
+      const postes = [...new Set(d.expenses.map((x) => x.label).filter(Boolean))];
+      const regles = Object.fromEntries(d.regles.map((r) => [r.mot, r.cat]));
+      const ajout = achatsApplePay(snap.docs.map((x) => x.data()), (o) => categoriser(o, postes, regles));
+      const maj = Object.fromEntries(Object.entries(ajout).map(([k, ops]) => [k, fusionner(d.releves[k]?.ops, ops)]));
+      if (Object.keys(maj).length) await actions.releves(maj);
+      await Promise.all(snap.docs.map((x) => deleteDoc(doc(db, 'foyer', 'principal', 'applepay', x.id))));
+      const nb = Object.values(ajout).reduce((t, o) => t + o.length, 0);
+      if (nb) setToast({ texte: `${nb} achat${nb > 1 ? 's' : ''} Apple Pay ajouté${nb > 1 ? 's' : ''}.` });
+    } catch { /* règles pas encore à jour, ou hors ligne : on réessaiera */ }
+  };
+  useEffect(() => {
+    if (!aDesDonnees) return undefined;
+    recupererApplePay();
+    const vu = () => { if (document.visibilityState === 'visible') recupererApplePay(); };
+    document.addEventListener('visibilitychange', vu);
+    return () => document.removeEventListener('visibilitychange', vu);
+  }, [aDesDonnees]); // eslint-disable-line
   useEffect(() => { if (!toast) return; const t = setTimeout(() => setToast(null), 6000); return () => clearTimeout(t); }, [toast]);
 
   if (data === undefined) return <div className="chargement" role="status">Chargement du budget…</div>;
@@ -1117,7 +1143,7 @@ function Revenus({ s, detail, setReglage, actions }) {
 }
 
 /* ---------- Relevés bancaires ---------- */
-const AUTRES_CATS = ['Revenus', 'Virements internes', 'Autres dépenses'];
+const AUTRES_CATS = ['Revenus', 'Remboursements', 'Virements internes', 'Autres dépenses'];
 
 function Releves({ data, detail, actions, setToast, moisGuide, cloturer }) {
   const fichierRef = useRef(null);
@@ -1159,12 +1185,21 @@ function Releves({ data, detail, actions, setToast, moisGuide, cloturer }) {
         if (texte.includes('\uFFFD')) texte = new TextDecoder('windows-1252').decode(brut); // vieux exports bancaires
         lus = lireCSV(texte);
       }
-      // Virements entre vos comptes (déjà importés) : pas des dépenses.
-      const autres = Object.entries(data.releves).filter(([k]) => !k.endsWith('_' + cpt))
-        .flatMap(([, r]) => r.ops.map((o) => ({ date: o.d, montant: o.m })));
-      const internes = virementsInternes(lus, autres);
-      const ops = lus.map((o, i) => ({ ...o, categorie: internes.has(i) ? 'Virements internes' : categoriser(o, postes, regles) }));
-      setApercu({ ops, compte: cpt, fichier: f.name, note: [note, internes.size ? `${internes.size} virement${internes.size > 1 ? 's' : ''} entre vos comptes repéré${internes.size > 1 ? 's' : ''}.` : ''].filter(Boolean).join(' ') });
+      // Virements entre vos comptes : remboursements (commun -> perso) ou virements internes.
+      const { forcer, corrections } = classerVirements(lus, cpt, data.releves);
+      // Achats Apple Pay déjà reçus : la ligne du relevé les remplace, sans compter deux fois.
+      const { categories: catAP, retirer } = rapprocherApplePay(lus, cpt, data.releves);
+      const ops = lus.map((o, i) => ({ ...o, categorie: forcer.get(i) || catAP.get(i) || categoriser(o, postes, regles) }));
+      const nbRemb = [...forcer.values()].filter((c) => c === REMB).length;
+      const nbInt = forcer.size - nbRemb;
+      setApercu({
+        ops, compte: cpt, fichier: f.name, corrections, retirer,
+        note: [note,
+          nbRemb ? `${nbRemb} remboursement${nbRemb > 1 ? 's' : ''} entre le compte commun et vos comptes perso.` : '',
+          nbInt ? `${nbInt} virement${nbInt > 1 ? 's' : ''} entre vos comptes repéré${nbInt > 1 ? 's' : ''}.` : '',
+          catAP.size ? `${catAP.size} achat${catAP.size > 1 ? 's' : ''} Apple Pay déjà reçu${catAP.size > 1 ? 's' : ''} : pas compté${catAP.size > 1 ? 's' : ''} deux fois.` : '',
+        ].filter(Boolean).join(' '),
+      });
     } catch (x) { setErreurCSV(x.message || 'Fichier illisible.'); }
     setLecture(false);
   };
@@ -1180,14 +1215,15 @@ function Releves({ data, detail, actions, setToast, moisGuide, cloturer }) {
   const enregistrer = () => {
     const parMois = {};
     for (const o of apercu.ops) (parMois[cleReleve(o.date.slice(0, 7), apercu.compte)] ||= []).push({ d: o.date, l: o.libelle, m: o.montant, c: o.categorie });
-    const maj = Object.fromEntries(Object.entries(parMois).map(([k, ops]) => [k, fusionner(data.releves[k]?.ops, ops)]));
-    // Côté autre compte, le virement correspondant devient aussi un virement interne.
-    const nouveaux = apercu.ops.map((o) => ({ date: o.date, montant: o.montant }));
-    for (const [k, r] of Object.entries(data.releves)) {
-      if (k.endsWith('_' + apercu.compte) || maj[k]) continue;
-      const liste = r.ops.map((o) => ({ date: o.d, montant: o.m }));
-      const trouves = virementsInternes(liste, nouveaux);
-      if ([...trouves].some((i) => r.ops[i].c !== 'Virements internes')) maj[k] = r.ops.map((o, i) => (trouves.has(i) ? { ...o, c: 'Virements internes' } : o));
+    // Achats Apple Pay remplacés par les lignes du relevé.
+    const sansAP = (k) => (data.releves[k]?.ops || []).filter((o, j) => !apercu.retirer?.[k]?.has(j));
+    const maj = {};
+    for (const k of Object.keys(apercu.retirer || {})) maj[k] = sansAP(k);
+    for (const [k, ops] of Object.entries(parMois)) maj[k] = fusionner(maj[k] || data.releves[k]?.ops, ops);
+    // Côté autre compte, le virement correspondant prend la même catégorie (remboursement ou virement interne).
+    for (const [k, m] of Object.entries(apercu.corrections || {})) {
+      if (maj[k]) continue;
+      maj[k] = data.releves[k].ops.map((o, j) => (m.has(j) ? { ...o, c: m.get(j) } : o));
     }
     actions.releves(maj, aPurger({ ...data.releves, ...maj }));
     setToast({ texte: `${apercu.ops.length} opérations enregistrées.` });
@@ -1432,7 +1468,7 @@ function ListeOps({ ops, categories, onChange }) {
       {ops.map((o) => (
         <div className="ligne" key={(o.cle || '') + o.i}>
           <span className="petit muet">{new Date(o.date + 'T12:00:00').toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' })}</span>
-          <span className="libelle">{o.libelle}</span>
+          <span className="libelle">{o.ap ? <span className="tag-ap">Apple Pay</span> : null}{o.libelle}</span>
           <span className={'d gras ' + (o.montant > 0 ? 'c-vert' : '')}>{o.montant > 0 ? '+ ' : ''}{centimes(o.montant)}</span>
           <select className="in cellule" aria-label={'Poste pour ' + o.libelle} value={o.categorie} onChange={(ev) => onChange(o, ev.target.value)}>
             {!categories.includes(o.categorie) && <option value={o.categorie}>{o.categorie}</option>}
