@@ -532,3 +532,6 @@ h1 { font-size: 32px; }
 @media (prefers-reduced-motion: reduce) { .mode-repliable .carte[data-replie="0"] > :not(:first-child) { animation: none; } }
 .pastille-vue { align-self: flex-start; margin-top: 4px; border: 0; border-radius: 999px; padding: 6px 12px; font-size: 13px; font-weight: 600; background: var(--seg); color: var(--muet); }
 .pastille-vue:hover { color: var(--encre); }
+/* Pas de zoom : ni double-tap, ni zoom automatique de l'iPhone sur les champs (texte à 16 px minimum) */
+html { touch-action: manipulation; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+@media (max-width: 760px) { .in, input, select, textarea { font-size: 16px; } }
