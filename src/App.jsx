@@ -13,7 +13,7 @@ import {
 import { cleReleve } from './lib/donnees.js';
 import { lireRelevePDF, textePDF } from './lib/releve-pdf.js';
 import { estPEA, lireAchatsPEA, portefeuille, cleCours } from './lib/pea.js';
-import { lireTheme, choisirTheme, THEME_DE } from './theme.js';
+import { lireTheme, choisirTheme, themeChoisi, THEME_DE } from './theme.js';
 
 const PROPRIOS = { commun: 'Commun', flo: 'Flo', laura: 'Laura' };
 const ONGLETS = [
@@ -81,6 +81,15 @@ export default function App({ user, onLogout }) {
     } catch { setMois([]); }
   };
   const aDesDonnees = Boolean(data);
+  // Thème enregistré avec le compte : le même sur tous les appareils où l'on se connecte.
+  const themeCompte = data?.themes?.[user?.uid];
+  useEffect(() => {
+    if (themeCompte && THEMES.some(([k]) => k === themeCompte) && themeCompte !== lireTheme()) { setTheme(themeCompte); choisirTheme(themeCompte); }
+  }, [themeCompte]); // eslint-disable-line
+  // Premier passage depuis cette version : le thème déjà choisi sur cet appareil devient celui du compte.
+  useEffect(() => {
+    if (aDesDonnees && user?.uid && !themeCompte && themeChoisi()) actions.theme(user.uid, lireTheme());
+  }, [aDesDonnees]); // eslint-disable-line
   useEffect(() => { if (aDesDonnees) chargerMois(); }, [aDesDonnees]); // eslint-disable-line
   // Achats Apple Pay envoyés par le raccourci de l'iPhone : rangés en dépense perso de celui qui a payé.
   const dataRef = useRef(data);
@@ -183,7 +192,7 @@ export default function App({ user, onLogout }) {
     : '';
 
   const qui = data.profils[user?.uid];
-  const choixTheme = (ev) => { setTheme(ev.target.value); choisirTheme(ev.target.value); };
+  const choixTheme = (ev) => { const t = ev.target.value; setTheme(t); choisirTheme(t); if (user?.uid) actions.theme(user.uid, t); };
   const sectionActive = ONGLETS.find(([k]) => k === onglet);
   const ouvrir = (k) => { setOnglet(k); setMenuOuvert(false); };
   const reglagesCompte = (
@@ -228,7 +237,7 @@ export default function App({ user, onLogout }) {
             <span>Qui utilise ce compte ? L'appli prendra votre thème : radiothérapie pour Flo, cabinet dentaire pour Laura.</span>
             <span className="rappel-actions">
               {[['flo', 'Je suis Flo'], ['laura', 'Je suis Laura']].map(([k, v]) => (
-                <button key={k} className="btn-noir" onClick={() => { actions.profil(user.uid, k); setTheme(THEME_DE[k]); choisirTheme(THEME_DE[k]); }}>{v}</button>
+                <button key={k} className="btn-noir" onClick={() => { actions.profil(user.uid, k); setTheme(THEME_DE[k]); choisirTheme(THEME_DE[k]); actions.theme(user.uid, THEME_DE[k]); }}>{v}</button>
               ))}
             </span>
           </div>
@@ -581,6 +590,25 @@ function Epargne({ data, s, e, detail, liste, actions, setReglage, setToast }) {
               <div className="grand" style={{ color: c }}>{euros(x.total)}</div>
               <div className="petit muet">{Math.round(part)} % de l'épargne · + {euros(x.mensuel)}/mois</div>
               <div className="jauge"><div style={{ width: part + '%', background: c }} /></div>
+            </div>
+          );
+        })}
+      </div>
+      <div className="carte">
+        <div className="titre-ligne"><h2>Ce qu'on met de côté chaque mois</h2><span className="petit muet">{euros(e.mensuel)} par mois au total</span></div>
+        <p className="petit muet">Le versement mensuel de chaque placement. Il sert à toutes les projections : maison, projets, épargne sur 10 ans.</p>
+        {['flo', 'laura', 'commun'].map((k) => {
+          const lignes = data.savings.filter((x) => (x.owner || 'commun') === k);
+          if (!lignes.length) return null;
+          return (
+            <div className="pile serre versements" key={k}>
+              <div className="titre-ligne"><b className={k === 'commun' ? '' : 'c-' + k}>{k === 'commun' ? 'En commun' : PROPRIOS[k]}</b><span className="petit muet">{euros(e.parProprio[k].mensuel)} par mois</span></div>
+              {lignes.map((x) => (
+                <label className="ligne-versement" key={x.id}>
+                  <span>{x.label || 'Placement'}</span>
+                  <span className="champ-euros"><Saisie className="in d" type="number" min="0" step="10" inputMode="decimal" aria-label={'Versement mensuel sur ' + (x.label || 'le placement')} value={x.monthly} onChange={L.maj(x.id, 'monthly')} /><span className="muet">€/mois</span></span>
+                </label>
+              ))}
             </div>
           );
         })}

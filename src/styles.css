@@ -506,3 +506,8 @@ h1 { font-size: 32px; }
 }
 :root[data-theme="neon"] .part.flo { color: #12081F; }
 :root[data-theme="neon"] .part { box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .08); }
+.versements { padding-top: 6px; }
+.ligne-versement { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--ligne); }
+.ligne-versement:last-child { border-bottom: 0; }
+.champ-euros { display: inline-flex; align-items: center; gap: 8px; flex: none; }
+.champ-euros .in { width: 110px; }
