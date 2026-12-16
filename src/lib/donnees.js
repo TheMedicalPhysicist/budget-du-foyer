@@ -73,7 +73,7 @@ export function lireFichier(texte) {
     settings: Object.fromEntries(Object.keys(REGLAGES_DEFAUT).map((k) => [k, num(d.settings?.[k] ?? REGLAGES_DEFAUT[k])])),
     expenses: d.expenses.slice(0, 300).map((x) => ({ label: str(x.label), amount: num(x.amount), owner: owner(x.owner) })),
     savings: (d.savings || []).slice(0, 300).map((x) => ({ label: str(x.label), owner: owner(x.owner), balance: num(x.balance), rate: num(x.rate), monthly: num(x.monthly), ...(TYPES_OK.includes(x.type) ? { type: x.type } : {}) })),
-    projects: (d.projects || []).slice(0, 300).map((x) => ({ label: str(x.label), cost: num(x.cost), year: Math.round(num(x.year)) })),
+    projects: (d.projects || []).slice(0, 300).map((x) => ({ label: str(x.label), cost: num(x.cost), year: Math.round(num(x.year)), ...(x.month >= 1 && x.month <= 12 ? { month: Math.round(num(x.month)) } : {}) })),
     regles: (Array.isArray(d.regles) ? d.regles : []).slice(0, 500).filter((r) => r && r.mot && r.cat).map((r) => ({ mot: str(r.mot), cat: str(r.cat) })),
     releves: lireReleves(d.releves),
     pea: lirePEA(d.pea),
@@ -102,6 +102,7 @@ function lirePEA(p) {
     achats[k] = {
       date: String(a.date || '').slice(0, 10), nom: String(a.nom ?? '').slice(0, 120), montant: Number(a.montant) || 0,
       ticker: String(a.ticker ?? '').slice(0, 20),
+      ...(a.proprio === 'laura' ? { proprio: 'laura' } : {}),
       ...(a.quantite != null && a.quantite !== '' ? { quantite: Number(a.quantite) || 0 } : {}),
       ...(Number.isFinite(a.quantiteEstimee) ? { quantiteEstimee: a.quantiteEstimee } : {}),
     };

@@ -56,9 +56,9 @@ export function analyser(s, inflation = INFLATION_DEFAUT) {
  */
 export function progressionObjectifs(proj, projets, maison) {
   const objectifs = [
-    ...projets.map((p) => ({ label: p.label || 'Projet', cout: num(p.cost), annee: Math.round(num(p.year)) })),
+    ...projets.map((p) => ({ label: p.label || 'Projet', cout: num(p.cost), annee: Math.round(num(p.year)), mois: num(p.month) >= 1 ? Math.round(num(p.month)) : null })),
     ...(maison ? [{ label: 'Apport maison', cout: num(maison.apport), annee: Math.round(num(maison.annee)), maison: true }] : []),
-  ].filter((o) => o.cout > 0).sort((a, b) => a.annee - b.annee);
+  ].filter((o) => o.cout > 0).sort((a, b) => a.annee - b.annee || (a.mois ?? 13) - (b.mois ?? 13));
   return objectifs.map((o) => {
     const an = proj.find((p) => p.annee === o.annee);
     if (!an) return { ...o, pct: null, manque: null, horsHorizon: true };

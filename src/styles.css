@@ -373,7 +373,7 @@ h1 { font-size: 32px; }
 .lbl-carte { display: flex; align-items: center; gap: 8px; font-size: 15px; font-weight: 500; color: var(--muet); }
 .lbl-carte .point { width: 10px; height: 10px; }
 .chiffre { font-family: var(--chiffres, var(--titre)); font-size: 44px; font-weight: 700; line-height: 1.1; margin: 4px 0 2px; overflow-wrap: anywhere; }
-.chiffre .apres { font-size: 20px; font-weight: 600; color: var(--muet2); }
+.chiffre .apres { font: 600 20px Inter, system-ui, sans-serif; color: var(--muet2); }
 .sous { font-size: 14px; color: var(--muet); }
 .barre-prog { display: block; width: 100%; height: 10px; border-radius: 5px; background: var(--gris); overflow: hidden; margin: 10px 0 6px; }
 .barre-prog > span { display: block; height: 100%; border-radius: 5px; background: var(--barre, var(--encre)); }
@@ -402,3 +402,19 @@ h1 { font-size: 32px; }
 :root[data-theme="dentiste"] .segments button.actif { background: linear-gradient(90deg, #F25C9E, #C26BF0); color: #fff; }
 :root[data-theme="dentiste"] .onglet-bas.actif { color: var(--laura-fonce); }
 .ligne-menu .pile { gap: 1px; }
+/* Bouton menu en haut (téléphone) et accueil au centre de la barre du bas */
+.menu-haut { display: none; width: 44px; height: 44px; border-radius: 14px; border: 0; background: var(--carte); color: var(--encre); place-items: center; }
+.menu-haut.actif { background: var(--encre); color: var(--sur-encre); }
+.onglet-bas.centre svg { width: 26px; height: 26px; }
+.onglet-bas.centre { position: relative; }
+.onglet-bas.centre::before { content: ''; position: absolute; top: -18px; left: 50%; width: 56px; height: 56px; transform: translateX(-50%); border-radius: 50%; background: var(--carte); box-shadow: 0 -4px 12px rgba(0, 0, 0, .08); z-index: -1; }
+.onglet-bas.centre.actif svg { color: var(--sur-encre); }
+.onglet-bas.centre.actif::after { content: ''; position: absolute; top: -12px; left: 50%; width: 44px; height: 44px; transform: translateX(-50%); border-radius: 50%; background: var(--barre, var(--encre)); z-index: -1; }
+.onglet-bas.centre svg { margin-top: -14px; position: relative; }
+.barre-bas { isolation: isolate; }
+.apercu-pea { padding: 14px; border-radius: 16px; background: var(--carte2); }
+@media (max-width: 760px) {
+  .menu-haut { display: grid; }
+  .entete { flex-wrap: nowrap; }
+}
+@media (max-width: 760px) { .chiffre .apres { font-size: 16px; } }

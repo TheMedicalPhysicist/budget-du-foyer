@@ -37,9 +37,10 @@ const SECTIONS = {
   releves: { couleur: '#C2417A', aide: 'Relevés bancaires, réel contre prévu' },
   historique: { couleur: '#6B7280', aide: 'Mois clôturés et évolution' },
 };
-const MENU_MOBILE = ['accueil', 'budget', 'epargne', 'releves'];
+const MENU_MOBILE = ['projets', 'maison', 'accueil', 'budget', 'epargne'];
 const BARRE = ['accueil', 'budget', 'epargne', 'maison', 'projets'];
 const MENU = 'M4 6h16M4 12h16M4 18h16';
+const MOIS = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'];
 const moisCourant = () => {
   const d = new Date();
   return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0');
@@ -162,6 +163,9 @@ export default function App({ user, onLogout }) {
             </div>
             <h1>{onglet === 'accueil' ? (qui ? `Bonjour ${PROPRIOS[qui]}` : 'Budget du foyer') : sectionActive[1]}</h1>
           </div>
+          <button className={'menu-haut' + (!MENU_MOBILE.includes(onglet) ? ' actif' : '')} aria-label="Autres sections et réglages" aria-expanded={menuOuvert} onClick={() => setMenuOuvert(true)}>
+            <Icone d={MENU} taille={22} />
+          </button>
           <nav className="segments" aria-label="Sections">
             {ONGLETS.filter(([k]) => BARRE.includes(k)).map(([k, label]) => (
               <button key={k} className={onglet === k ? 'actif' : ''} aria-current={onglet === k ? 'page' : undefined} onClick={() => ouvrir(k)}>{label}</button>
@@ -206,14 +210,11 @@ export default function App({ user, onLogout }) {
       </div>
 
       <nav className="barre-bas" aria-label="Sections principales">
-        {ONGLETS.filter(([k]) => MENU_MOBILE.includes(k)).map(([k, label, ic]) => (
-          <button key={k} className={'onglet-bas' + (onglet === k ? ' actif' : '')} aria-current={onglet === k ? 'page' : undefined} onClick={() => ouvrir(k)}>
+        {MENU_MOBILE.map((k) => ONGLETS.find((x) => x[0] === k)).map(([k, label, ic]) => (
+          <button key={k} className={'onglet-bas' + (k === 'accueil' ? ' centre' : '') + (onglet === k ? ' actif' : '')} aria-current={onglet === k ? 'page' : undefined} onClick={() => ouvrir(k)}>
             <Icone d={ic} /><span className="nav-texte">{label}</span>
           </button>
         ))}
-        <button className={'onglet-bas' + (!MENU_MOBILE.includes(onglet) ? ' actif' : '')} aria-expanded={menuOuvert} onClick={() => setMenuOuvert(true)}>
-          <Icone d={MENU} /><span className="nav-texte">{!MENU_MOBILE.includes(onglet) ? sectionActive[1] : 'Plus'}</span>
-        </button>
       </nav>
       {menuOuvert && (
         <div className="feuille-fond" onClick={() => setMenuOuvert(false)}>
@@ -241,19 +242,15 @@ export default function App({ user, onLogout }) {
 }
 
 /* ---------- Accueil : l'essentiel ---------- */
-function Accueil({ data, s, b, e, m, o, annee, setOnglet }) {
-  const proj = projection({ epargneTotale: e.total, mensuel: e.mensuel, taux: e.tauxNet, projets: data.projects, anneeActuelle: annee, maisonAnnee: s.houseYear, apport: m.apport });
-  const objectifs = progressionObjectifs(proj, data.projects, { apport: m.apport, annee: s.houseYear });
-  const pea = portefeuille(data.pea.achats, data.pea.cours);
-  const peaValeur = pea.reduce((t, l) => t + (l.valeur ?? 0), 0);
-  const peaInvesti = pea.filter((l) => l.valeur != null).reduce((t, l) => t + l.investi, 0);
-  const dernierMois = moisReleves(data.releves)[0];
-  const comp = dernierMois ? reelContrePrevu(opsDuMois(data.releves, dernierMois), data.expenses) : [];
+function Accueil({ s, b, e, m, o, data, setOnglet }) {
+  // Les relevés sont importés en fin de mois : l'accueil montre le mois qui vient de se terminer.
+  const moisDernier = moisPrecedent(moisCourant());
+  const ops = opsDuMois(data.releves, moisDernier);
+  const comp = ops.length ? reelContrePrevu(ops, data.expenses) : [];
   const reel = comp.reduce((t, x) => t + x.reel, 0);
   const depasse = comp.filter((x) => x.depasse);
   const plafonds = data.savings.map((x) => ({ x, a: analyser(x, s.inflation) })).filter(({ a }) => a.plafond?.atteint);
-  const prochain = objectifs.find((x) => !x.horsHorizon);
-
+  const nomDernier = nomMois(moisDernier).split(' ')[0];
   const pctReste = (r, sal) => (sal > 0 ? Math.round((r / sal) * 100) : 0);
   const Carte = ({ k, titre, valeur, apres, sous, barre, alerte, large, point }) => (
     <button className={'carte grande-carte' + (large ? ' large' : '')} onClick={() => setOnglet(k)}>
@@ -264,30 +261,24 @@ function Accueil({ data, s, b, e, m, o, annee, setOnglet }) {
       {alerte && <span className="alerte-carte">{alerte} ›</span>}
     </button>
   );
-  const extras = [
-    pea.length > 0 && { k: 'epargne', titre: 'Portefeuille PEA', valeur: peaValeur ? euros(peaValeur) : '—',
-      sous: peaInvesti ? `${peaValeur - peaInvesti >= 0 ? '+' : '−'} ${euros(Math.abs(peaValeur - peaInvesti))} (${pct((peaValeur - peaInvesti) / peaInvesti)}) depuis l'achat` : 'Cours mis à jour ce soir' },
-    prochain && { k: 'projets', titre: 'Prochain projet', valeur: prochain.label, sous: `${euros(prochain.cout)} en ${prochain.annee}${prochain.pct >= 100 ? " · financé" : ""}`,
-      barre: prochain.pct / 100, alerte: prochain.pct < 100 ? `Il manquera ${euros(prochain.manque)}` : null },
-  ].filter(Boolean);
 
   return (
     <div className="cartes">
-      <Carte k="budget" point="flo" titre="Reste à vivre de Flo" valeur={euros(b.resteFlo)} sous={`${pctReste(b.resteFlo, n(s.salaryFlo))} % du salaire`} />
-      <Carte k="budget" point="laura" titre="Reste à vivre de Laura" valeur={euros(b.resteLaura)} sous={`${pctReste(b.resteLaura, n(s.salaryLaura))} % du salaire`} />
-      {dernierMois ? (
-        <Carte k="releves" large titre={`Dépensé en ${nomMois(dernierMois).split(' ')[0]}`} valeur={euros(reel)} apres={`/ ${euros(b.total)}`}
+      <Carte k="epargne" large titre="Épargne totale" valeur={euros(e.total)} sous={`+ ${euros(e.mensuel)} par mois`}
+        alerte={plafonds.length ? `${plafonds[0].x.label} a atteint son plafond` : null} />
+      {ops.length ? (
+        <Carte k="releves" large titre={`Dépenses de ${nomDernier}`} valeur={euros(reel)} apres={`/ ${euros(b.total)} prévus`}
           barre={b.total > 0 ? reel / b.total : 0}
           alerte={depasse.length ? `${depasse.length} poste${depasse.length > 1 ? 's' : ''} au-dessus du budget` : null}
           sous={depasse.length ? null : 'Tous les postes sont dans le budget'} />
       ) : (
-        <Carte k="budget" large titre="Dépenses prévues ce mois-ci" valeur={euros(b.total)} sous={`dont ${euros(b.communes)} en commun · importez un relevé pour suivre le réel`} />
+        <Carte k="releves" large titre={`Dépenses de ${nomDernier}`} valeur="—" apres={`/ ${euros(b.total)} prévus`}
+          sous={`Importez le relevé de ${nomDernier} pour voir ce qui a été dépensé`} />
       )}
-      <Carte k="epargne" titre="Épargne" valeur={euros(e.total)} sous={`+ ${euros(e.mensuel)} par mois`}
-        alerte={plafonds.length ? `${plafonds[0].x.label} a atteint son plafond` : null} />
-      <Carte k="maison" titre="Apport maison" valeur={Math.round(o.pct) + ' %'} barre={o.pct / 100}
+      <Carte k="maison" large titre="Financement de la maison" valeur={Math.round(o.pct) + ' %'} apres="de l'apport" barre={o.pct / 100}
         sous={`${euros(o.besoin)} à mettre de côté par mois`} alerte={m.trop ? `Endettement de ${pct(m.endettement)} : au-dessus de 35 %` : null} />
-      {extras.map((x, i) => <Carte key={i} {...x} large={extras.length === 1} />)}
+      <Carte k="budget" point="flo" titre="Reste à vivre de Flo" valeur={euros(b.resteFlo)} sous={`${pctReste(b.resteFlo, n(s.salaryFlo))} % du salaire`} />
+      <Carte k="budget" point="laura" titre="Reste à vivre de Laura" valeur={euros(b.resteLaura)} sous={`${pctReste(b.resteLaura, n(s.salaryLaura))} % du salaire`} />
     </div>
   );
 }
@@ -476,7 +467,7 @@ function Anneau({ parts }) {
 }
 
 /* ---------- Épargne ---------- */
-function Epargne({ data, s, e, detail, liste, actions, setReglage }) { // eslint-disable-line
+function Epargne({ data, s, e, detail, liste, actions, setReglage, setToast }) { // eslint-disable-line
   const L = liste('savings');
   const cartes = [['flo', 'Épargne de Flo', 'var(--flo)'], ['laura', 'Épargne de Laura', 'var(--laura-fonce)'], ['commun', 'Épargne commune', 'var(--vert)']];
   const infos = data.savings.map((x) => ({ x, a: analyser(x, s.inflation) }));
@@ -529,7 +520,8 @@ function Epargne({ data, s, e, detail, liste, actions, setReglage }) { // eslint
         <button className="ajout" onClick={() => L.ajouter({ label: 'Nouveau placement', type: 'livretA', owner: 'commun', balance: 0, rate: TYPES.livretA.taux, monthly: 0 })}>+ Ajouter un placement</button>
       </div>
 
-      <PortefeuillePEA data={data} actions={actions} />
+      <PortefeuillePEA data={data} actions={actions} qui="flo" setToast={setToast} />
+      <PortefeuillePEA data={data} actions={actions} qui="laura" setToast={setToast} />
 
       <div className="deux-col">
         <div className="carte principal">
@@ -571,14 +563,65 @@ function Epargne({ data, s, e, detail, liste, actions, setReglage }) { // eslint
   );
 }
 
-function PortefeuillePEA({ data, actions }) {
+function PortefeuillePEA({ data, actions, qui, setToast }) {
   const [ouvert, setOuvert] = useState(null);
-  const lignes = portefeuille(data.pea.achats, data.pea.cours);
+  const [apercu, setApercu] = useState(null);
+  const [lecture, setLecture] = useState(false);
+  const [erreur, setErreur] = useState('');
+  const nom = PROPRIOS[qui];
+  const achats = Object.fromEntries(Object.entries(data.pea.achats).filter(([, a]) => (a.proprio || 'flo') === qui));
+  const lignes = portefeuille(achats, data.pea.cours);
+  const lire = async (ev) => {
+    const f = ev.target.files?.[0];
+    ev.target.value = '';
+    if (!f) return;
+    setErreur(''); setLecture(true);
+    try {
+      const r = lireRelevePDF(await textePDF(new Uint8Array(await f.arrayBuffer())));
+      const { achats: lus } = lireAchatsPEA(r.ops);
+      if (!lus.length) throw new Error("Aucun achat d'action ou d'ETF trouvé sur ce relevé.");
+      setApercu({ achats: lus, fichier: f.name });
+    } catch (err) { setErreur(err.message || 'Relevé illisible.'); }
+    setLecture(false);
+  };
+  const importer = (
+    <label className="btn-blanc fichier">
+      {lecture ? 'Lecture…' : 'Importer un relevé PDF'}
+      <input type="file" accept=".pdf,application/pdf" onChange={lire} disabled={lecture} />
+    </label>
+  );
+  const nouveaux = apercu ? apercu.achats.filter((a) => !data.pea.achats[a.cle]) : [];
+  const blocImport = (
+    <>
+      {erreur && <p className="bandeau erreur" role="alert">{erreur}</p>}
+      {apercu && (
+        <div className="pile apercu-pea">
+          <p className="petit muet">{apercu.fichier} · {apercu.achats.length} achat{apercu.achats.length > 1 ? 's' : ''} trouvé{apercu.achats.length > 1 ? 's' : ''}</p>
+          <ul className="detail-mois">
+            {apercu.achats.map((a) => (
+              <li key={a.cle}><span>{new Date(a.date + 'T12:00:00').toLocaleDateString('fr-FR')} · {a.nom}{data.pea.achats[a.cle] ? ' (déjà importé)' : ''}</span><b>{centimes(a.montant)}</b></li>
+            ))}
+          </ul>
+          <div className="titre-ligne" style={{ justifyContent: 'flex-start' }}>
+            <button className="btn-noir" disabled={!nouveaux.length} onClick={() => {
+              actions.peaAjouter(nouveaux.map((a) => ({ ...a, ...(qui === 'laura' ? { proprio: 'laura' } : {}) })));
+              setToast({ texte: `${nouveaux.length} achat${nouveaux.length > 1 ? 's' : ''} ajouté${nouveaux.length > 1 ? 's' : ''} au PEA de ${nom}.` });
+              setApercu(null);
+            }}>
+              {nouveaux.length ? `Ajouter au PEA de ${nom}` : 'Tout est déjà importé'}
+            </button>
+            <button className="btn-blanc" onClick={() => setApercu(null)}>Annuler</button>
+          </div>
+        </div>
+      )}
+    </>
+  );
   if (!lignes.length) {
     return (
       <div className="carte">
-        <h2>Portefeuille PEA</h2>
-        <p className="muet">Importez les relevés de votre compte espèces PEA dans l'onglet Relevés : chaque achat d'action ou d'ETF apparaîtra ici, au cours du jour.</p>
+        <div className="titre-ligne"><h2>PEA de {nom}</h2>{importer}</div>
+        <p className="muet">Importez les relevés PDF du compte espèces PEA de {nom} : chaque achat d'action ou d'ETF apparaîtra ici, au cours du jour.</p>
+        {blocImport}
       </div>
     );
   }
@@ -587,14 +630,18 @@ function PortefeuillePEA({ data, actions }) {
   const investiValorise = valorise.reduce((t, l) => t + l.investi, 0);
   const investi = lignes.reduce((t, l) => t + l.investi, 0);
   const pv = valeur - investiValorise;
-  const lignePEA = data.savings.find((x) => analyser(x).type === 'pea');
+  const lignePEA = data.savings.find((x) => analyser(x).type === 'pea' && x.owner === qui);
   const dateCours = valorise.map((l) => l.coursLe).filter(Boolean).sort().pop();
   const sansCours = !Object.keys(data.pea.cours).length;
   const plus = (v) => (v > 0 ? '+ ' : v < 0 ? '− ' : '') + euros(Math.abs(v));
   return (
     <div className="carte">
       <div className="titre-ligne">
-        <h2>Portefeuille PEA</h2>
+        <h2>PEA de {nom}</h2>
+        {importer}
+      </div>
+      {blocImport}
+      <div className="titre-ligne">
         <span className="petit muet">{dateCours ? `Cours du ${new Date(dateCours).toLocaleString('fr-FR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}` : 'Cours pas encore récupérés'}</span>
       </div>
       <div className="grille3">
@@ -604,7 +651,7 @@ function PortefeuillePEA({ data, actions }) {
           <div className="grand">{valorise.length ? plus(pv) : '—'}</div>
           <div className="petit">{investiValorise > 0 && valorise.length ? pct(pv / investiValorise) : ''} depuis l'achat</div>
         </div>
-        <Kpi titre="Total investi" valeur={euros(investi)} sous={`${Object.keys(data.pea.achats).length} achats`} />
+        <Kpi titre="Total investi" valeur={euros(investi)} sous={`${Object.keys(achats).length} achats`} />
       </div>
       {sansCours && <p className="bandeau info">Les cours arrivent chaque soir de bourse, une fois la mise à jour automatique activée (voir le message de Claude).</p>}
       <div className="tableau" style={{ '--cols': '2fr 1fr 0.7fr 0.9fr 0.9fr 1fr 1fr' }}>
@@ -742,7 +789,7 @@ function Projets({ data, s, e, m, annee, detail, liste }) {
         <div className="objectifs">
           {objectifs.map((x, i) => (
             <div className="objectif" key={i}>
-              <div className="titre-ligne petit"><b>{x.label}</b><span className="muet">{euros(x.cout)} · {x.annee}</span></div>
+              <div className="titre-ligne petit"><b>{x.label}</b><span className="muet">{euros(x.cout)} · {x.mois ? MOIS[x.mois - 1] + ' ' : ''}{x.annee}</span></div>
               {x.horsHorizon
                 ? <p className="petit muet">Au-delà de 10 ans : pas encore calculé.</p>
                 : (
@@ -761,19 +808,25 @@ function Projets({ data, s, e, m, annee, detail, liste }) {
         <div className="carte principal">
           <h2>Projets futurs</h2>
           <p className="petit muet">L'apport de la maison est ajouté automatiquement.</p>
-          <div className="tableau" style={{ '--cols': '2fr 1fr 0.8fr 44px' }}>
-            <div className="ligne tete"><span>Projet</span><span className="d">Coût</span><span className="d">Année</span><span /></div>
+          <div className="tableau" style={{ '--cols': '2fr 1fr 1fr 0.8fr 44px' }}>
+            <div className="ligne tete"><span>Projet</span><span className="d">Coût</span><span className="d">Mois</span><span className="d">Année</span><span /></div>
             {data.projects.map((x) => (
               <div className="ligne" key={x.id}>
                 <Saisie className="in cellule" aria-label="Nom du projet" value={x.label} maxLength={120} onChange={L.maj(x.id, 'label')} />
                 <label className="mobile-lbl"><span>Coût</span><Saisie className="in cellule d gras" type="number" min="0" inputMode="decimal" aria-label="Coût en euros" value={x.cost} onChange={L.maj(x.id, 'cost')} /></label>
+                <label className="mobile-lbl"><span>Mois</span>
+                  <select className="in cellule" aria-label="Mois" value={x.month || ''} onChange={(ev) => actions.champ('projects', x.id, 'month', ev.target.value ? Number(ev.target.value) : '')}>
+                    <option value="">—</option>
+                    {MOIS.map((nm, i) => <option key={i} value={i + 1}>{nm}</option>)}
+                  </select>
+                </label>
                 <label className="mobile-lbl"><span>Année</span><Saisie className="in cellule d" type="number" min="2000" max="2100" aria-label="Année" value={x.year} onChange={L.maj(x.id, 'year')} /></label>
                 <BoutonSuppr label={x.label} onClick={() => L.supprimer(x)} />
               </div>
             ))}
-            <div className="ligne pied"><span>Apport maison</span><span className="d">{euros(m.apport)}</span><span className="d">{n(s.houseYear)}</span><span /></div>
+            <div className="ligne pied"><span>Apport maison</span><span className="d">{euros(m.apport)}</span><span /><span className="d">{n(s.houseYear)}</span><span /></div>
           </div>
-          <button className="ajout" onClick={() => L.ajouter({ label: 'Nouveau projet', cost: 0, year: annee + 2 })}>+ Ajouter un projet</button>
+          <button className="ajout" onClick={() => L.ajouter({ label: 'Nouveau projet', cost: 0, month: new Date().getMonth() + 1, year: annee + 2 })}>+ Ajouter un projet</button>
         </div>
         {detail && (
           <div className="carte lateral">
@@ -967,7 +1020,7 @@ function Releves({ data, detail, actions, setToast }) {
         if (estPEA(r.titulaire)) {
           const { achats, rembourse } = lireAchatsPEA(r.ops);
           if (!achats.length) throw new Error('Aucun achat de titres sur ce relevé PEA.');
-          setApercu({ type: 'pea', achats, rembourse, fichier: f.name });
+          setApercu({ type: 'pea', achats, rembourse, fichier: f.name, proprio: 'flo' });
           setLecture(false);
           return;
         }
@@ -1058,7 +1111,10 @@ function Releves({ data, detail, actions, setToast }) {
         return (
           <div className="carte">
             <div className="titre-ligne"><h2>Relevé du PEA</h2><span className="petit muet">{apercu.fichier} · {apercu.achats.length} achat{apercu.achats.length > 1 ? 's' : ''}</span></div>
-            <p className="petit muet">Ces achats vont dans le portefeuille PEA (onglet Épargne). Le nombre de parts est estimé avec le cours du jour d'achat, puis la valeur suit le cours de chaque titre.</p>
+            <p className="petit muet">Ces achats vont dans le PEA choisi (onglet Épargne). Le nombre de parts est estimé avec le cours du jour d'achat, puis la valeur suit le cours de chaque titre.</p>
+            <label className="pile serre" style={{ maxWidth: 220 }}><span className="lbl">PEA de</span>
+              <select className="in" value={apercu.proprio} onChange={(ev) => setApercu({ ...apercu, proprio: ev.target.value })}><option value="flo">Flo</option><option value="laura">Laura</option></select>
+            </label>
             <ul className="detail-mois">
               {apercu.achats.map((a) => (
                 <li key={a.cle}><span>{new Date(a.date + 'T12:00:00').toLocaleDateString('fr-FR')} · {a.nom}{data.pea.achats[a.cle] ? ' (déjà importé)' : ''}</span><span className="tag">{a.ticker || 'symbole à préciser'}</span><b>{centimes(a.montant)}</b></li>
@@ -1066,7 +1122,7 @@ function Releves({ data, detail, actions, setToast }) {
             </ul>
             {apercu.rembourse > 0 && <p className="petit muet">Frais de bourse remboursés sur ce relevé : {centimes(apercu.rembourse)}.</p>}
             <div className="titre-ligne" style={{ justifyContent: 'flex-start' }}>
-              <button className="btn-noir" disabled={!nouveaux.length} onClick={() => { actions.peaAjouter(nouveaux); setToast({ texte: `${nouveaux.length} achat${nouveaux.length > 1 ? 's' : ''} ajouté${nouveaux.length > 1 ? 's' : ''} au PEA.` }); setApercu(null); }}>
+              <button className="btn-noir" disabled={!nouveaux.length} onClick={() => { actions.peaAjouter(nouveaux.map((a) => ({ ...a, ...(apercu.proprio === 'laura' ? { proprio: 'laura' } : {}) }))); setToast({ texte: `${nouveaux.length} achat${nouveaux.length > 1 ? 's' : ''} ajouté${nouveaux.length > 1 ? 's' : ''} au PEA de ${PROPRIOS[apercu.proprio]}.` }); setApercu(null); }}>
                 {nouveaux.length ? `Ajouter ${nouveaux.length} achat${nouveaux.length > 1 ? 's' : ''} au PEA` : 'Tout est déjà importé'}
               </button>
               <button className="btn-blanc" onClick={() => setApercu(null)}>Annuler</button>
