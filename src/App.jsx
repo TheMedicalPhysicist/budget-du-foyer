@@ -50,7 +50,7 @@ const moisPrecedent = (m) => {
   const d = new Date(y, mo - 2, 1);
   return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0');
 };
-const THEMES = [['auto', 'Auto'], ['clair', 'Clair'], ['sombre', 'Sombre'], ['radio', 'Radiothérapie'], ['dentiste', 'Cabinet dentaire']];
+const THEMES = [['auto', 'Auto'], ['clair', 'Clair'], ['sombre', 'Sombre'], ['radio', 'Radiothérapie'], ['dentiste', 'Cabinet dentaire'], ['neon', 'Néon tropical']];
 const nomMois = (m) => {
   const [y, mo] = m.split('-').map(Number);
   return new Date(y, mo - 1, 1).toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' });
