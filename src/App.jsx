@@ -895,7 +895,7 @@ function Projets({ data, s, e, m, annee, detail, liste }) {
                 <Saisie className="in cellule" aria-label="Nom du projet" value={x.label} maxLength={120} onChange={L.maj(x.id, 'label')} />
                 <label className="mobile-lbl"><span>Coût</span><Saisie className="in cellule d gras" type="number" min="0" inputMode="decimal" aria-label="Coût en euros" value={x.cost} onChange={L.maj(x.id, 'cost')} /></label>
                 <label className="mobile-lbl"><span>Mois</span>
-                  <select className="in cellule" aria-label="Mois" value={x.month || ''} onChange={(ev) => actions.champ('projects', x.id, 'month', ev.target.value ? Number(ev.target.value) : '')}>
+                  <select className="in cellule" aria-label="Mois" value={x.month || ''} onChange={L.maj(x.id, 'month')}>
                     <option value="">—</option>
                     {MOIS.map((nm, i) => <option key={i} value={i + 1}>{nm}</option>)}
                   </select>
