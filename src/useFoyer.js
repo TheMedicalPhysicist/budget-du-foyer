@@ -42,6 +42,7 @@ export function useFoyer(user) {
     peaAjouter: (achats) => ecrire(Object.fromEntries(achats.map(({ cle, ...a }) => [`pea.achats.${cle}`, a]))),
     peaChamp: (cles, champ, v) => ecrire(Object.fromEntries(cles.map((k) => [`pea.achats.${k}.${champ}`, v === '' ? deleteField() : valeur(v)]))),
     peaSupprimer: (cles) => ecrire(Object.fromEntries(cles.map((k) => [`pea.achats.${k}`, deleteField()]))),
+    notifAppareil: (h, v) => ecrire({ [`notifs.appareils.${h}`]: v ?? deleteField() }),
     profil: (uid, qui) => ecrire({ [`profils.${uid}`]: qui }),
     regle: (mot, cat) => ecrire({ [`regles.${cleRegle(mot)}`]: { mot, cat } }),
     oublierRegle: (mot) => ecrire({ [`regles.${cleRegle(mot)}`]: deleteField() }),

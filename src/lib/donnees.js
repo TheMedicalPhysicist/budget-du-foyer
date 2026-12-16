@@ -21,6 +21,7 @@ export function versAppli(doc) {
   out.regles = Object.values(doc.regles || {}).filter((r) => r && r.mot && r.cat);
   out.releves = doc.releves || {};
   out.profils = doc.profils || {};
+  out.appareils = doc.notifs?.appareils || {};
   out.pea = { achats: doc.pea?.achats || {}, cours: doc.pea?.cours || {}, majLe: doc.pea?.majLe || null };
   return out;
 }

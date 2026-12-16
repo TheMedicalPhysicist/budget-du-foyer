@@ -142,3 +142,38 @@ describe('sauvegarde mensuelle', () => {
     expect(lireFichier(doc.donnees).expenses[0].label).toBe('Loyer');
   });
 });
+
+describe('abonnements', () => {
+  it('repère un prélèvement mensuel et ignore les courses', async () => {
+    const { abonnements } = await import('./releves.js');
+    const releves = {
+      '2026-10_flo': { ops: [{ d: '2026-10-05', l: 'PRLV SEPA NETFLIX.COM', m: -13.49, c: 'Loisirs' }, { d: '2026-10-08', l: 'CB CARREFOUR MARKET', m: -45, c: 'Courses' }, { d: '2026-10-20', l: 'CB CARREFOUR MARKET', m: -60, c: 'Courses' }] },
+      '2026-11_flo': { ops: [{ d: '2026-11-05', l: 'PRLV SEPA NETFLIX.COM', m: -13.49, c: 'Loisirs' }, { d: '2026-11-09', l: 'CB CARREFOUR MARKET', m: -52, c: 'Courses' }, { d: '2026-11-22', l: 'CB CARREFOUR MARKET', m: -70, c: 'Courses' }, { d: '2026-11-28', l: 'VIR SALAIRE', m: 1900, c: 'Revenus' }] },
+    };
+    const a = abonnements(releves);
+    expect(a).toHaveLength(1);
+    expect(a[0].montant).toBeCloseTo(13.49);
+    expect(a[0].parAn).toBe(162);
+    expect(a[0].actif).toBe(true);
+  });
+});
+
+describe('notifications', () => {
+  const principal = {
+    expenses: { e1: { label: 'Courses', amount: 300, owner: 'commun', order: 0 }, e2: { label: 'Loyer', amount: 800, owner: 'commun', order: 1 } },
+    releves: { '2026-11_commun': { ops: [{ d: '2026-11-03', l: 'CB CARREFOUR', m: -350, c: 'Courses' }, { d: '2026-11-05', l: 'LOYER', m: -800, c: 'Loyer' }] } },
+  };
+  it('rappelle de clôturer le mois dernier et signale le dépassement une seule fois', async () => {
+    const { aEnvoyer } = await import('../../scripts/notifications.mjs');
+    const l = aEnvoyer(principal, [], new Date('2026-12-02T08:00:00Z'));
+    expect(l.map((x) => x.tag)).toEqual(['cloture', 'depasse']);
+    expect(l[1].body).toContain('350');
+    const deja = { ...principal, notifs: { envoyees: { 'cloture-2026-11': 'x', 'depasse-2026-11-Courses': 'x' } } };
+    expect(aEnvoyer(deja, [], new Date('2026-12-02T08:00:00Z'))).toEqual([]);
+  });
+  it('pas de rappel si le mois est clôturé ou après le 10', async () => {
+    const { aEnvoyer } = await import('../../scripts/notifications.mjs');
+    expect(aEnvoyer({}, [{ month: '2026-11' }], new Date('2026-12-02T08:00:00Z'))).toEqual([]);
+    expect(aEnvoyer({}, [], new Date('2026-12-15T08:00:00Z'))).toEqual([]);
+  });
+});

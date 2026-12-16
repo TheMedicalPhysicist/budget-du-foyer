@@ -8,7 +8,7 @@ import {
 } from './lib/calculs.js';
 import { TYPES, analyser, progressionObjectifs } from './lib/placements.js';
 import {
-  lireCSV, categoriser, reelContrePrevu, motCle, fusionner, opsDuMois, moisReleves, depenseReelle, aPurger,
+  lireCSV, categoriser, reelContrePrevu, motCle, fusionner, opsDuMois, moisReleves, depenseReelle, aPurger, abonnements,
 } from './lib/releves.js';
 import { cleReleve } from './lib/donnees.js';
 import { lireRelevePDF, textePDF, virementsInternes } from './lib/releve-pdf.js';
@@ -165,6 +165,7 @@ export default function App({ user, onLogout }) {
       <label className="pile serre"><span className="lbl">Thème</span>
         <select className="in" value={theme} onChange={choixTheme}>{THEMES.map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select>
       </label>
+      <Notifications data={data} user={user} qui={qui} actions={actions} setToast={setToast} />
       <span className="petit muet compte-mail">{user?.email}</span>
       {derniere && <span className="petit muet">{derniere}</span>}
       <button className="btn-blanc" onClick={onLogout}>Déconnexion</button>
@@ -256,6 +257,51 @@ export default function App({ user, onLogout }) {
           {toast.action && <button onClick={() => { toast.action(); setToast(null); }}>Annuler</button>}
         </div>
       )}
+    </div>
+  );
+}
+
+/* ---------- Notifications sur ce téléphone (Firebase Cloud Messaging) ---------- */
+const hacher = (t) => 'd' + Array.from(t).reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7).toString(36);
+function Notifications({ data, user, qui, actions, setToast }) {
+  const [cle, setCle] = useState(() => localStorage.getItem('budget-notifs') || '');
+  const [occupe, setOccupe] = useState(false);
+  const actif = Boolean(cle && data.appareils[cle]);
+  const activer = async () => {
+    setOccupe(true);
+    try {
+      const iphone = /iphone|ipad/i.test(navigator.userAgent);
+      if (!('Notification' in window) || !('serviceWorker' in navigator) || !('PushManager' in window)) {
+        throw new Error(iphone
+          ? "Sur iPhone, ajoutez d'abord l'appli à l'écran d'accueil (bouton Partager, puis « Sur l'écran d'accueil »), puis ouvrez-la depuis son icône et réessayez."
+          : 'Ce navigateur ne permet pas les notifications.');
+      }
+      if (await Notification.requestPermission() !== 'granted') throw new Error('Notifications refusées. Autorisez-les dans les réglages du navigateur pour ce site.');
+      const reg = await navigator.serviceWorker.ready;
+      const { getMessaging, getToken, isSupported } = await import('firebase/messaging');
+      if (!(await isSupported())) throw new Error('Ce navigateur ne permet pas les notifications.');
+      const { app } = await import('./firebase.js');
+      const jeton = await getToken(getMessaging(app), { serviceWorkerRegistration: reg });
+      const h = hacher(jeton);
+      await actions.notifAppareil(h, { jeton, uid: user?.uid || '', qui: qui || '', le: new Date().toISOString(), appareil: iphone ? 'iPhone' : /android/i.test(navigator.userAgent) ? 'Android' : 'Ordinateur' });
+      localStorage.setItem('budget-notifs', h);
+      setCle(h);
+      reg.showNotification('Budget du foyer', { body: 'Les notifications sont activées sur cet appareil.', icon: 'icone-192.png' });
+    } catch (err) { setToast({ texte: err.message || "Impossible d'activer les notifications." }); }
+    setOccupe(false);
+  };
+  const desactiver = async () => {
+    await actions.notifAppareil(cle, null);
+    localStorage.removeItem('budget-notifs');
+    setCle('');
+  };
+  return (
+    <div className="pile serre">
+      <span className="lbl">Notifications</span>
+      {actif
+        ? <span className="titre-ligne"><span className="petit">Activées sur cet appareil</span><button className="lien" onClick={desactiver}>Désactiver</button></span>
+        : <button className="btn-blanc" onClick={activer} disabled={occupe}>{occupe ? 'Activation…' : 'Activer sur cet appareil'}</button>}
+      <span className="petit muet">Rappel de clôture du mois et alerte quand un poste dépasse le budget.</span>
     </div>
   );
 }
@@ -1335,6 +1381,34 @@ function Releves({ data, detail, actions, setToast, moisGuide, cloturer }) {
           </details>
         </div>
       )}
+
+      {tousMois.length > 0 && (() => {
+        const abos = abonnements(data.releves);
+        const actifs = abos.filter((x) => x.actif);
+        const parMois = actifs.reduce((t, x) => t + x.montant, 0);
+        const nomAbo = (x) => x.cle.replace(/\b\w/g, (c) => c.toUpperCase());
+        return (
+          <div className="carte">
+            <div className="titre-ligne"><h2>Abonnements et prélèvements réguliers</h2>
+              {actifs.length > 0 && <span className="petit muet">{euros(parMois)} par mois · {euros(parMois * 12)} par an</span>}</div>
+            {tousMois.length < 2 ? <p className="muet">Il faut au moins deux mois de relevés pour repérer ce qui revient chaque mois.</p>
+              : abos.length === 0 ? <p className="muet">Aucun prélèvement régulier repéré pour l'instant.</p>
+                : (
+                  <>
+                    <p className="petit muet">Ce qui est débité une fois par mois, pour un montant proche. Regardez ce que vous pourriez résilier.</p>
+                    <ul className="liste-abos">
+                      {abos.map((x) => (
+                        <li key={x.cle} className={x.actif ? '' : 'inactif'}>
+                          <span className="pile serre"><b>{nomAbo(x)}</b><span className="petit muet">{x.categorie} · {x.actif ? `depuis ${x.mois} mois` : 'plus vu sur le dernier relevé'}</span></span>
+                          <span className="pile serre d"><b>{centimes(x.montant)}</b><span className="petit muet">{euros(x.parAn)} par an</span></span>
+                        </li>
+                      ))}
+                    </ul>
+                  </>
+                )}
+          </div>
+        );
+      })()}
 
       {(detail || data.regles.length > 0) && (
         <div className="carte">

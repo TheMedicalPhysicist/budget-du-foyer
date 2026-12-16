@@ -166,3 +166,40 @@ export function aPurger(releves, garder = 13) {
   const limite = mois[garder - 1];
   return Object.keys(releves).filter((k) => k.slice(0, 7) < limite);
 }
+
+/**
+ * Abonnements et prélèvements réguliers : un même libellé débité une fois par mois,
+ * pour un montant proche, sur au moins `moisMin` mois de relevés.
+ */
+export function abonnements(releves, { moisMin = 2, ecartMax = 0.25 } = {}) {
+  const groupes = {};
+  const tousMois = new Set();
+  for (const [k, r] of Object.entries(releves || {})) {
+    const mois = k.slice(0, 7);
+    tousMois.add(mois);
+    for (const o of r.ops || []) {
+      if (!(o.m < 0) || o.c === 'Virements internes') continue;
+      const cle = motCle(o.l);
+      if (!cle) continue;
+      (groupes[cle] ||= []).push({ mois, montant: -o.m, date: o.d, libelle: o.l, categorie: o.c });
+    }
+  }
+  const dernierMois = [...tousMois].sort().pop();
+  const out = [];
+  for (const [cle, ops] of Object.entries(groupes)) {
+    const parMois = {};
+    for (const o of ops) (parMois[o.mois] ||= []).push(o);
+    const mois = Object.keys(parMois).sort();
+    if (mois.length < moisMin) continue;
+    if (ops.length / mois.length > 1.5) continue; // plusieurs fois par mois : courses, essence…
+    const montants = mois.map((m) => parMois[m].reduce((t, o) => t + o.montant, 0));
+    const moyenne = montants.reduce((t, x) => t + x, 0) / montants.length;
+    if (moyenne <= 0 || montants.some((x) => Math.abs(x - moyenne) / moyenne > ecartMax)) continue;
+    const dernier = ops.reduce((a, o) => (o.date > a.date ? o : a));
+    out.push({
+      cle, libelle: dernier.libelle, categorie: dernier.categorie, montant: Math.round(moyenne * 100) / 100,
+      parAn: Math.round(moyenne * 12), mois: mois.length, dernierLe: dernier.date, actif: mois[mois.length - 1] === dernierMois,
+    });
+  }
+  return out.sort((a, b) => b.actif - a.actif || b.montant - a.montant);
+}
