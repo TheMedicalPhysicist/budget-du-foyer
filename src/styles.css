@@ -511,3 +511,24 @@ h1 { font-size: 32px; }
 .ligne-versement:last-child { border-bottom: 0; }
 .champ-euros { display: inline-flex; align-items: center; gap: 8px; flex: none; }
 .champ-euros .in { width: 110px; }
+
+/* ---------- Cartes repliables ---------- */
+.mode-repliable .carte[data-repliable="1"] { transition: box-shadow .2s, transform .2s; }
+.mode-repliable .carte[data-repliable="1"] > :first-child { cursor: pointer; position: relative; padding-right: 44px; min-height: 32px; display: flex; align-items: center; flex-wrap: wrap; gap: 8px; user-select: none; -webkit-tap-highlight-color: transparent; }
+.mode-repliable .carte[data-repliable="1"] > .titre-ligne:first-child { justify-content: space-between; }
+.mode-repliable .carte[data-repliable="1"] > :first-child::after {
+  content: ''; position: absolute; right: 0; top: 50%; width: 32px; height: 32px; margin-top: -16px; border-radius: 50%;
+  background: var(--gris) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%238A8FA0' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E") center / 16px no-repeat;
+  transition: transform .3s cubic-bezier(.2, .8, .2, 1), background-color .2s;
+}
+.mode-repliable .carte[data-replie="0"] > :first-child::after { transform: rotate(180deg); }
+.mode-repliable .carte[data-repliable="1"] > :first-child:hover::after { background-color: var(--bord); }
+.mode-repliable .carte[data-repliable="1"] > :first-child:focus-visible { outline: 2px solid var(--flo); outline-offset: 6px; border-radius: 8px; }
+.mode-repliable .carte[data-replie="1"] > :not(:first-child) { display: none; }
+.mode-repliable .carte[data-replie="1"] { padding-top: 18px; padding-bottom: 18px; }
+.mode-repliable .carte[data-replie="1"]:hover { transform: translateY(-1px); box-shadow: 0 6px 20px rgba(0, 0, 0, .06); }
+.mode-repliable .carte[data-replie="0"] > :not(:first-child) { animation: deplier .32s cubic-bezier(.2, .8, .2, 1) both; }
+@keyframes deplier { from { opacity: 0; transform: translateY(-8px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .mode-repliable .carte[data-replie="0"] > :not(:first-child) { animation: none; } }
+.pastille-vue { align-self: flex-start; margin-top: 4px; border: 0; border-radius: 999px; padding: 6px 12px; font-size: 13px; font-weight: 600; background: var(--seg); color: var(--muet); }
+.pastille-vue:hover { color: var(--encre); }

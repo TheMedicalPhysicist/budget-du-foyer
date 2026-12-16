@@ -23,6 +23,8 @@ export function versAppli(doc) {
   out.profils = doc.profils || {};
   out.appareils = doc.notifs?.appareils || {};
   out.themes = doc.themes || {};
+  out.vues = doc.vues || {};
+  out.affichage = doc.affichage || {};
   out.pea = { achats: doc.pea?.achats || {}, cours: doc.pea?.cours || {}, majLe: doc.pea?.majLe || null };
   return out;
 }

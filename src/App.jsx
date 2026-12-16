@@ -66,7 +66,6 @@ const POUBELLE = 'M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14';
 
 export default function App({ user, onLogout }) {
   const { data, auteur, meta, erreur, actions } = useFoyer(user);
-  const detail = true; // une seule vue, complète
   const [onglet, setOngletBrut] = useState('accueil');
   const [menuOuvert, setMenuOuvert] = useState(false);
   const setOnglet = (k) => { setOngletBrut(k); setMenuOuvert(false); window.scrollTo({ top: 0 }); };
@@ -81,6 +80,53 @@ export default function App({ user, onLogout }) {
     } catch { setMois([]); }
   };
   const aDesDonnees = Boolean(data);
+  // Présentation : cartes repliables (par défaut) ou classique, retenue avec le compte.
+  const affichage = data?.affichage?.[user?.uid] || 'repliable';
+  const mainRef = useRef(null);
+  const etatsCartes = useRef(new Map()); // ouvert/fermé de chaque carte, par onglet et titre
+  useEffect(() => {
+    const main = mainRef.current;
+    if (!main || affichage !== 'repliable') return undefined;
+    const cle = (c) => onglet + '|' + (c.firstElementChild?.textContent || '').slice(0, 60);
+    const marquer = () => {
+      const nouvelles = [];
+      main.querySelectorAll('.carte:not([data-repliable])').forEach((c) => {
+        const t = c.firstElementChild;
+        const titre = t && (t.tagName === 'H2' || (t.classList.contains('titre-ligne') && t.querySelector(':scope > h2')));
+        c.setAttribute('data-repliable', titre ? '1' : '0');
+        if (!titre) return;
+        t.setAttribute('role', 'button');
+        t.setAttribute('tabindex', '0');
+        nouvelles.push(c);
+      });
+      if (!nouvelles.length) return;
+      const dejaOuverte = main.querySelector('.carte[data-replie="0"]');
+      nouvelles.forEach((c, i) => {
+        const memo = etatsCartes.current.get(cle(c));
+        const ouvert = memo ?? (!dejaOuverte && i === 0);
+        c.setAttribute('data-replie', ouvert ? '0' : '1');
+        c.firstElementChild.setAttribute('aria-expanded', String(ouvert));
+      });
+    };
+    const basculer = (ev) => {
+      const t = ev.target.closest('.carte[data-repliable="1"] > :first-child');
+      if (!t || !main.contains(t)) return;
+      if (ev.type === 'keydown' && ev.key !== 'Enter' && ev.key !== ' ') return;
+      if (ev.target !== t && ev.target.closest('button, input, select, textarea, label, a, [role="group"]')) return;
+      ev.preventDefault();
+      const c = t.parentElement;
+      const ouvert = c.getAttribute('data-replie') !== '0';
+      c.setAttribute('data-replie', ouvert ? '0' : '1');
+      t.setAttribute('aria-expanded', String(ouvert));
+      etatsCartes.current.set(cle(c), ouvert);
+    };
+    marquer();
+    const obs = new MutationObserver(marquer);
+    obs.observe(main, { childList: true, subtree: true });
+    main.addEventListener('click', basculer);
+    main.addEventListener('keydown', basculer);
+    return () => { obs.disconnect(); main.removeEventListener('click', basculer); main.removeEventListener('keydown', basculer); };
+  }, [affichage, onglet, aDesDonnees]);
   // Thème enregistré avec le compte : le même sur tous les appareils où l'on se connecte.
   const themeCompte = data?.themes?.[user?.uid];
   useEffect(() => {
@@ -133,6 +179,11 @@ export default function App({ user, onLogout }) {
 
   const annee = new Date().getFullYear();
   const s = data.settings;
+  const quiCompte = data.profils[user?.uid];
+  // Vue simple (par défaut pour Laura) ou complète, retenue avec le compte.
+  const vue = data.vues?.[user?.uid] || (quiCompte === 'laura' ? 'simple' : 'complete');
+  const detail = vue === 'complete';
+  const changerVue = (v) => user?.uid && actions.vue(user.uid, v);
   const b = budget(s, data.expenses, data.savings);
   const e = epargne(data.savings);
   // Rendement après impôts et prélèvements sociaux, utilisé pour les projections.
@@ -200,6 +251,16 @@ export default function App({ user, onLogout }) {
       <label className="pile serre"><span className="lbl">Thème</span>
         <select className="in" value={theme} onChange={choixTheme}>{THEMES.map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select>
       </label>
+      <label className="pile serre"><span className="lbl">Vue</span>
+        <select className="in" value={vue} onChange={(ev) => changerVue(ev.target.value)}>
+          <option value="simple">Simple : l'essentiel</option><option value="complete">Complète : tous les détails</option>
+        </select>
+      </label>
+      <label className="pile serre"><span className="lbl">Présentation</span>
+        <select className="in" value={affichage} onChange={(ev) => user?.uid && actions.affichage(user.uid, ev.target.value)}>
+          <option value="repliable">Cartes repliables</option><option value="classique">Classique (tout ouvert)</option>
+        </select>
+      </label>
       <Notifications data={data} user={user} qui={qui} actions={actions} setToast={setToast} />
       <span className="petit muet compte-mail">{user?.email}</span>
       {derniere && <span className="petit muet">{derniere}</span>}
@@ -217,6 +278,7 @@ export default function App({ user, onLogout }) {
               <span className={'pastille ' + etat} title={statut} aria-label={statut} role="status" />
             </div>
             <h1>{onglet === 'accueil' ? (qui ? `Bonjour ${PROPRIOS[qui]}` : 'Budget du foyer') : sectionActive[1]}</h1>
+            {!detail && onglet !== 'accueil' && <button className="pastille-vue" onClick={() => changerVue('complete')}>Vue simple · Tout afficher</button>}
           </div>
           <button className={'menu-haut' + (!MENU_MOBILE.includes(onglet) ? ' actif' : '')} aria-label="Autres sections et réglages" aria-expanded={menuOuvert} onClick={() => setMenuOuvert(true)}>
             <Icone d={MENU} taille={22} />
@@ -252,7 +314,7 @@ export default function App({ user, onLogout }) {
           </div>
         )}
 
-        <main>
+        <main ref={mainRef} className={'mode-' + affichage}>
           {onglet === 'accueil' && <Accueil {...ctx} setOnglet={setOnglet} />}
           {onglet === 'budget' && <Budget {...ctx} />}
           {onglet === 'epargne' && <Epargne {...ctx} />}
