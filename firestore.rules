@@ -17,6 +17,12 @@ service cloud.firestore {
       match /sauvegardes/{mois} {
         allow read: if membreDuFoyer();
       }
+      // Résumé pour le widget iPhone (Scriptable) : lisible sans connexion seulement par qui connaît la clé
+      // (32 caractères aléatoires, gardée dans le document du foyer) ; impossible de lister les clés.
+      match /widget/{cle} {
+        allow get: if cle.size() >= 24;
+        allow write: if membreDuFoyer() && cle.size() >= 24;
+      }
       // Achats Apple Pay envoyés par le raccourci de l'iPhone (sans connexion Google) :
       // seulement avec la clé secrète du foyer (à remplacer, jamais dans ce dépôt), et seulement ces champs.
       match /applepay/{id} {

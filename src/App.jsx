@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { ICONES, iconeDe, iconePlacement } from './lib/icones.js';
 import { collection, doc, getDocs, setDoc, deleteDoc } from 'firebase/firestore';
 import { db } from './firebase.js';
@@ -15,6 +16,7 @@ import { cleReleve } from './lib/donnees.js';
 import { lireRelevePDF, textePDF } from './lib/releve-pdf.js';
 import { estPEA, lireAchatsPEA, portefeuille, cleCours } from './lib/pea.js';
 import { etatObjectif, bilanAnnee, libelleMois } from './lib/objectifs.js';
+import { nouvelleCle, resumeWidget, scriptWidget } from './lib/widget.js';
 import { lireTheme, choisirTheme, themeChoisi, THEME_DE } from './theme.js';
 
 const PROPRIOS = { commun: 'Commun', flo: 'Flo', laura: 'Laura' };
@@ -106,6 +108,22 @@ export default function App({ user, onLogout }) {
   const [theme, setTheme] = useState(lireTheme);
   const [mois, setMois] = useState(null); // mois clôturés
   const [rappelMasque, setRappelMasque] = useState(() => localStorage.getItem('budget-rappel') || '');
+  // Résumé pour le widget iPhone : calculé à chaque affichage, envoyé seulement s'il a changé.
+  const resumeRef = useRef(null);
+  const resumeEnvoye = useRef('');
+  const [widgetRefus, setWidgetRefus] = useState(false);
+  useEffect(() => {
+    const r = resumeRef.current;
+    if (!r) return undefined;
+    const sig = r.cle + JSON.stringify(r.resume);
+    if (sig === resumeEnvoye.current) return undefined;
+    const t = setTimeout(() => {
+      setDoc(doc(db, 'foyer', 'principal', 'widget', r.cle), { ...r.resume, maj: new Date().toISOString() })
+        .then(() => { resumeEnvoye.current = sig; setWidgetRefus(false); })
+        .catch((err) => { if (err?.code === 'permission-denied') setWidgetRefus(true); });
+    }, 2000);
+    return () => clearTimeout(t);
+  });
   const [bilanMasque, setBilanMasque] = useState(() => localStorage.getItem('budget-bilan') || '');
   // Lien de la notification « bilan de l'année » : ouvre directement le bilan.
   useEffect(() => {
@@ -286,6 +304,8 @@ export default function App({ user, onLogout }) {
     } catch { setToast({ texte: "La clôture n'a pas fonctionné. Réessayez." }); return false; }
   };
 
+  resumeRef.current = data.widget?.cle ? { cle: data.widget.cle, resume: resumeWidget({ b, s, e, releves: data.releves, depenses: data.expenses, mois: courant }) } : null;
+
   const etat = meta.enAttente ? 'enregistrement' : meta.horsCache ? 'ok' : 'horsligne';
   const statut = { ok: 'Synchronisé', enregistrement: 'Enregistrement…', horsligne: 'Hors ligne : enregistré sur cet appareil' }[etat];
   const derniere = auteur?.at && auteur?.by
@@ -312,6 +332,7 @@ export default function App({ user, onLogout }) {
         </select>
       </label>
       <Notifications data={data} user={user} qui={qui} actions={actions} setToast={setToast} />
+      <WidgetIphone data={data} actions={actions} setToast={setToast} refus={widgetRefus} />
       <span className="petit muet compte-mail">{user?.email}</span>
       {derniere && <span className="petit muet">{derniere}</span>}
       <button className="btn-blanc" onClick={onLogout}>Déconnexion</button>
@@ -459,6 +480,52 @@ function Notifications({ data, user, qui, actions, setToast }) {
         ? <span className="titre-ligne"><span className="petit">Activées sur cet appareil</span><button className="lien" onClick={desactiver}>Désactiver</button></span>
         : <button className="btn-blanc" onClick={activer} disabled={occupe}>{occupe ? 'Activation…' : 'Activer sur cet appareil'}</button>}
       <span className="petit muet">Rappel de clôture, alerte quand un poste atteint 80 % de son budget en cours de mois, dépassements et bilan de l'année.</span>
+    </div>
+  );
+}
+
+/* ---------- Widget iPhone (app Scriptable) ---------- */
+function WidgetIphone({ data, actions, setToast, refus }) {
+  const cle = data.widget?.cle;
+  const [ouvert, setOuvert] = useState(false);
+  const copier = async () => {
+    try {
+      await navigator.clipboard.writeText(scriptWidget(cle));
+      setToast({ texte: 'Script copié. Collez-le dans un nouveau script de Scriptable.' });
+    } catch { setToast({ texte: 'Copie impossible ici. Réessayez depuis Safari ou l\'appli installée.' }); }
+  };
+  const preparer = () => { actions.widgetCle(nouvelleCle()); setOuvert(true); };
+  const changer = async () => {
+    if (!window.confirm('Créer une nouvelle clé ? Les widgets déjà installés ne se mettront plus à jour : il faudra recopier le script sur chaque iPhone.')) return;
+    try { await deleteDoc(doc(db, 'foyer', 'principal', 'widget', cle)); } catch { /* rien */ }
+    actions.widgetCle(nouvelleCle());
+  };
+  return (
+    <div className="pile serre widget-iphone">
+      <span className="lbl">Widget iPhone</span>
+      {!cle ? (
+        <>
+          <button className="btn-blanc" onClick={preparer}>Préparer le widget</button>
+          <span className="petit muet">Le reste à vivre de Flo et de Laura sur l'écran d'accueil, avec l'app gratuite Scriptable.</span>
+        </>
+      ) : (
+        <>
+          <button className="btn-blanc" onClick={copier}>Copier le script du widget</button>
+          {refus && <span className="petit c-rouge">Le résumé ne peut pas encore être envoyé : il manque la règle « widget » dans Firestore (voir le message de Claude).</span>}
+          <button className="lien" aria-expanded={ouvert} onClick={() => setOuvert(!ouvert)}>{ouvert ? 'Masquer les étapes' : 'Comment l\'installer ?'}</button>
+          {ouvert && (
+            <ol className="etapes-widget petit">
+              <li>Installez <b>Scriptable</b> depuis l'App Store (gratuit).</li>
+              <li>Touchez « Copier le script du widget » ci-dessus.</li>
+              <li>Dans Scriptable, touchez <b>+</b>, collez, puis nommez le script « Budget ».</li>
+              <li>Sur l'écran d'accueil : appui long, <b>+</b>, Scriptable, taille moyenne, Ajouter.</li>
+              <li>Appui long sur le widget, « Modifier le widget », Script : <b>Budget</b>.</li>
+            </ol>
+          )}
+          <span className="petit muet">Le widget se met à jour environ toutes les 30 minutes, avec les chiffres de la dernière ouverture de l'appli.</span>
+          <button className="lien petit" onClick={changer}>Changer la clé du widget</button>
+        </>
+      )}
     </div>
   );
 }
@@ -1787,9 +1854,10 @@ function ListeOps({ ops, categories, onChange }) {
 }
 
 /* ---------- Historique ---------- */
-function Historique({ data, b, e, setToast, detail, actions, mois, chargerMois: charger, cloturerMois, cloturer: cloturerMoisFn }) {
+function Historique({ data, s, b, e, m, setToast, detail, actions, mois, chargerMois: charger, cloturerMois, cloturer: cloturerMoisFn }) {
   const [choisi, setChoisi] = useState(null);
   const [occupe, setOccupe] = useState(false);
+  const [rapport, setRapport] = useState(null);
   // Mois à clôturer : celui du rappel (le mois dernier, s'il a été oublié), sinon le mois en cours.
   const courant = cloturerMois || moisCourant();
   const cloturer = async () => { setOccupe(true); await cloturerMoisFn(courant); setOccupe(false); };
@@ -1876,6 +1944,8 @@ function Historique({ data, b, e, setToast, detail, actions, mois, chargerMois: 
         )}
       </div>
       <Evolution mois={mois} releves={data.releves} />
+      <ExportPDF data={data} mois={mois} ouvrir={(type, periode) => setRapport({ type, periode })} />
+      {rapport && <Rapport {...rapport} data={data} s={s} b={b} e={e} m={m} mois={mois} onClose={() => setRapport(null)} />}
       <div className="carte">
         <h2>Sauvegarde</h2>
         <p className="petit muet">Une sauvegarde est faite automatiquement le 1er de chaque mois. Les 12 dernières sont gardées.</p>
@@ -1914,6 +1984,167 @@ function Historique({ data, b, e, setToast, detail, actions, mois, chargerMois: 
           </ul>
         </div>
       )}
+    </div>
+  );
+}
+
+/* ---------- Export PDF : un mois ou une année, prêt à imprimer ou à enregistrer en PDF ---------- */
+function budgetDuMois(snap, s, b, data) {
+  if (!snap) {
+    return { salaryFlo: n(s.salaryFlo), salaryLaura: n(s.salaryLaura), communes: b.communes, partFlo: b.partFlo, partLaura: b.partLaura, persoFlo: b.persoFlo, persoLaura: b.persoLaura, total: b.total, versFlo: b.versFlo, versLaura: b.versLaura, expenses: data.expenses, rf: b.rf };
+  }
+  const rev = n(snap.salaryFlo) + n(snap.salaryLaura);
+  return { ...snap, versFlo: n(snap.versFlo ?? b.versFlo), versLaura: n(snap.versLaura ?? b.versLaura), rf: rev > 0 ? n(snap.salaryFlo) / rev : 0.5 };
+}
+
+function Rapport({ type, periode, data, s, b, e, m, mois, onClose }) {
+  const auj = new Date().toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' });
+  const clos = Object.fromEntries((mois || []).map((x) => [x.month, x]));
+  const titreMois = (x) => nomMois(x).replace(/^./, (c) => c.toUpperCase());
+  useEffect(() => {
+    const avant = document.title;
+    document.title = type === 'mois' ? `Budget du foyer - ${nomMois(periode)}` : `Budget du foyer - bilan ${periode}`;
+    document.body.classList.add('avec-rapport');
+    return () => { document.title = avant; document.body.classList.remove('avec-rapport'); };
+  }, [type, periode]);
+
+  const Placements = () => (
+    <section>
+      <h2>Épargne et placements <span className="r-note">au {auj}</span></h2>
+      <table><thead><tr><th>Placement</th><th>Titulaire</th><th className="d">Taux</th><th className="d">Versement</th><th className="d">Solde</th></tr></thead>
+        <tbody>{data.savings.map((x) => <tr key={x.id}><td>{x.label}</td><td>{PROPRIOS[x.owner || 'commun']}</td><td className="d">{pct(n(x.rate) / 100, 2)}</td><td className="d">{euros(n(x.monthly))}/mois</td><td className="d">{euros(n(x.balance))}</td></tr>)}</tbody>
+        <tfoot><tr><td colSpan="3">Total</td><td className="d">{euros(e.mensuel)}/mois</td><td className="d">{euros(e.total)}</td></tr></tfoot>
+      </table>
+    </section>
+  );
+
+  let corps;
+  if (type === 'mois') {
+    const bud = budgetDuMois(clos[periode], s, b, data);
+    const ops = opsDuMois(data.releves, periode);
+    const comp = ops.length ? reelContrePrevu(ops, bud.expenses).filter((x) => x.categorie !== 'Remboursements') : [];
+    const reel = depenseReelle(data.releves, periode);
+    const reste = (k) => (k === 'flo' ? bud.salaryFlo - bud.partFlo - bud.persoFlo - bud.versFlo : bud.salaryLaura - bud.partLaura - bud.persoLaura - bud.versLaura);
+    const lignes = (o) => bud.expenses.filter((x) => (x.owner || 'commun') === o);
+    corps = (
+      <>
+        <div className="r-chiffres">
+          <div><span>Revenus du foyer</span><b>{euros(bud.salaryFlo + bud.salaryLaura)}</b></div>
+          <div><span>Dépenses prévues</span><b>{euros(bud.total)}</b></div>
+          <div><span>Dépenses réelles</span><b>{ops.length ? euros(reel) : '—'}</b></div>
+          <div><span>Épargne totale</span><b>{euros(clos[periode]?.epargne ?? e.total)}</b></div>
+        </div>
+        <section>
+          <h2>Revenus et répartition</h2>
+          <table><thead><tr><th /><th className="d">Flo</th><th className="d">Laura</th><th className="d">Foyer</th></tr></thead>
+            <tbody>
+              <tr><td>Revenus nets mensuels</td><td className="d">{euros(bud.salaryFlo)}</td><td className="d">{euros(bud.salaryLaura)}</td><td className="d">{euros(bud.salaryFlo + bud.salaryLaura)}</td></tr>
+              <tr><td>Part des dépenses communes</td><td className="d">{euros(bud.partFlo)} <span className="r-note">({Math.round(bud.rf * 100)} %)</span></td><td className="d">{euros(bud.partLaura)} <span className="r-note">({100 - Math.round(bud.rf * 100)} %)</span></td><td className="d">{euros(bud.communes)}</td></tr>
+              <tr><td>Dépenses personnelles</td><td className="d">{euros(bud.persoFlo)}</td><td className="d">{euros(bud.persoLaura)}</td><td className="d">{euros(bud.persoFlo + bud.persoLaura)}</td></tr>
+              <tr><td>Épargne mensuelle</td><td className="d">{euros(bud.versFlo)}</td><td className="d">{euros(bud.versLaura)}</td><td className="d">{euros(bud.versFlo + bud.versLaura)}</td></tr>
+            </tbody>
+            <tfoot><tr><td>Reste à vivre</td><td className="d">{euros(reste('flo'))}</td><td className="d">{euros(reste('laura'))}</td><td className="d">{euros(reste('flo') + reste('laura'))}</td></tr></tfoot>
+          </table>
+          <p className="r-note">Les dépenses communes sont partagées au prorata des revenus de chacun.</p>
+        </section>
+        <section>
+          <h2>Dépenses prévues</h2>
+          <table><thead><tr><th>Poste</th><th>Pour</th><th className="d">Montant</th></tr></thead>
+            <tbody>{['commun', 'flo', 'laura'].flatMap((o) => lignes(o).map((x, i) => <tr key={o + i}><td>{x.label}</td><td>{PROPRIOS[o]}</td><td className="d">{euros(n(x.amount))}</td></tr>))}</tbody>
+            <tfoot><tr><td colSpan="2">Total</td><td className="d">{euros(bud.total)}</td></tr></tfoot>
+          </table>
+        </section>
+        {comp.length > 0 && (
+          <section>
+            <h2>Réel contre prévu <span className="r-note">d'après les relevés bancaires</span></h2>
+            <table><thead><tr><th>Poste</th><th className="d">Prévu</th><th className="d">Réel</th><th className="d">Écart</th></tr></thead>
+              <tbody>{comp.map((x) => <tr key={x.categorie}><td>{x.categorie}</td><td className="d">{x.prevu != null ? euros(x.prevu) : '—'}</td><td className="d">{euros(x.reel)}</td><td className={'d' + (x.depasse ? ' r-rouge' : '')}>{x.prevu != null ? (x.reel - x.prevu > 0 ? '+ ' : '') + euros(x.reel - x.prevu) : ''}</td></tr>)}</tbody>
+              <tfoot><tr><td>Total</td><td className="d">{euros(bud.total)}</td><td className="d">{euros(reel)}</td><td className="d">{(reel - bud.total > 0 ? '+ ' : '') + euros(reel - bud.total)}</td></tr></tfoot>
+            </table>
+          </section>
+        )}
+        <Placements />
+      </>
+    );
+  } else {
+    const bl = bilanAnnee({ releves: data.releves, moisClotures: mois || [], annee: periode, depenses: data.expenses, epargneActuelle: e.total, versCourant: { flo: b.versFlo, laura: b.versLaura }, moisActuel: moisCourant() });
+    const lesMois = Array.from({ length: bl.nbMois }, (_, i) => `${periode}-${String(i + 1).padStart(2, '0')}`);
+    const revenusAn = lesMois.reduce((t, x) => t + (clos[x] ? n(clos[x].salaryFlo) + n(clos[x].salaryLaura) : n(s.salaryFlo) + n(s.salaryLaura)), 0);
+    corps = (
+      <>
+        <div className="r-chiffres">
+          <div><span>Revenus de l'année</span><b>{euros(revenusAn)}</b></div>
+          <div><span>Dépensé (relevés)</span><b>{bl.moisCouverts.length ? euros(bl.total) : '—'}</b></div>
+          <div><span>Mis de côté</span><b>{euros(bl.verse.total)}</b></div>
+          <div><span>Épargne totale</span><b>{euros(bl.evolution?.apres ?? e.total)}</b></div>
+        </div>
+        <section>
+          <h2>Mois par mois</h2>
+          <table><thead><tr><th>Mois</th><th className="d">Revenus</th><th className="d">Prévu</th><th className="d">Réel</th><th className="d">Épargne</th></tr></thead>
+            <tbody>{lesMois.map((x) => {
+              const c = clos[x]; const r = depenseReelle(data.releves, x);
+              return <tr key={x}><td>{titreMois(x)}</td><td className="d">{euros(c ? n(c.salaryFlo) + n(c.salaryLaura) : n(s.salaryFlo) + n(s.salaryLaura))}</td><td className="d">{euros(c ? c.total : b.total)}</td><td className="d">{r > 0 ? euros(r) : '—'}</td><td className="d">{c ? euros(c.epargne) : '—'}</td></tr>;
+            })}</tbody>
+          </table>
+          <p className="r-note">Prévu : budget du mois clôturé (sinon budget actuel). Réel : relevés bancaires importés. Épargne : total au moment de la clôture.</p>
+        </section>
+        {bl.categories.length > 0 && (
+          <section>
+            <h2>Où est passé l'argent</h2>
+            <table><thead><tr><th>Poste</th><th className="d">Total</th><th className="d">Par mois</th><th className="d">Part</th></tr></thead>
+              <tbody>{bl.categories.map((c) => <tr key={c.categorie}><td>{c.categorie}</td><td className="d">{euros(c.total)}</td><td className="d">{euros(c.moyenne)}</td><td className="d">{Math.round(c.part * 100)} %</td></tr>)}</tbody>
+              <tfoot><tr><td>Total</td><td className="d">{euros(bl.total)}</td><td className="d">{euros(bl.moyenne)}</td><td className="d">100 %</td></tr></tfoot>
+            </table>
+          </section>
+        )}
+        <section>
+          <h2>Épargne de chacun</h2>
+          <table><tbody>
+            <tr><td>Flo</td><td className="d">{euros(bl.verse.flo)}</td></tr>
+            <tr><td>Laura</td><td className="d">{euros(bl.verse.laura)}</td></tr>
+          </tbody><tfoot><tr><td>Total mis de côté en {periode}</td><td className="d">{euros(bl.verse.total)}</td></tr></tfoot></table>
+          <p className="r-note">D'après les versements mensuels : placements de chacun et part des versements communs.</p>
+        </section>
+        <Placements />
+      </>
+    );
+  }
+  return createPortal(
+    <div className="rapport-fond" role="dialog" aria-label="Aperçu du PDF">
+      <div className="rapport-barre">
+        <button className="btn-noir" onClick={() => window.print()}>Enregistrer en PDF</button>
+        <button className="btn-blanc" onClick={onClose}>Fermer</button>
+        <span className="petit muet">Dans la fenêtre qui s'ouvre, choisissez « Enregistrer en PDF » (sur iPhone : Partager, puis Enregistrer dans Fichiers).</span>
+      </div>
+      <article className="rapport">
+        <header>
+          <div><div className="r-sur">Budget du foyer · Flo et Laura</div><h1>{type === 'mois' ? titreMois(periode) : `Bilan de l'année ${periode}`}</h1></div>
+          <div className="r-note">Édité le {auj}</div>
+        </header>
+        {corps}
+        <footer className="r-note">Document établi à partir de l'appli Budget du foyer. Montants en euros, arrondis à l'euro.</footer>
+      </article>
+    </div>,
+    document.body,
+  );
+}
+
+function ExportPDF({ data, mois, ouvrir }) {
+  const moisDispo = [...new Set([moisCourant(), ...moisReleves(data.releves), ...(mois || []).map((x) => x.month)])].sort().reverse();
+  const annees = [...new Set(moisDispo.map((x) => x.slice(0, 4)))];
+  const [choix, setChoix] = useState('m:' + moisPrecedent(moisCourant()));
+  const valeur = moisDispo.some((x) => 'm:' + x === choix) || annees.some((a) => 'a:' + a === choix) ? choix : 'm:' + moisDispo[0];
+  return (
+    <div className="carte">
+      <div className="titre-ligne"><h2>Exporter en PDF</h2></div>
+      <p className="petit muet">Un récapitulatif propre d'un mois ou d'une année : revenus, part de chacun, dépenses prévues et réelles, épargne. Pratique pour la banque ou un dossier de prêt.</p>
+      <div className="titre-ligne export-ligne">
+        <select className="in" aria-label="Période à exporter" value={valeur} onChange={(ev) => setChoix(ev.target.value)}>
+          <optgroup label="Un mois">{moisDispo.map((x) => <option key={x} value={'m:' + x}>{nomMois(x)}</option>)}</optgroup>
+          <optgroup label="Une année">{annees.map((a) => <option key={a} value={'a:' + a}>Année {a}</option>)}</optgroup>
+        </select>
+        <button className="btn-noir" onClick={() => ouvrir(valeur[0] === 'm' ? 'mois' : 'annee', valeur.slice(2))}>Voir et exporter</button>
+      </div>
     </div>
   );
 }

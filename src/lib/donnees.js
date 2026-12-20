@@ -25,6 +25,7 @@ export function versAppli(doc) {
   out.themes = doc.themes || {};
   out.vues = doc.vues || {};
   out.affichage = doc.affichage || {};
+  out.widget = doc.widget || {};
   out.pea = { achats: doc.pea?.achats || {}, cours: doc.pea?.cours || {}, majLe: doc.pea?.majLe || null };
   return out;
 }

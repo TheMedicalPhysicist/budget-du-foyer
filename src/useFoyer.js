@@ -46,6 +46,7 @@ export function useFoyer(user) {
     vue: (uid, v) => ecrire({ [`vues.${uid}`]: v }),
     affichage: (uid, v) => ecrire({ [`affichage.${uid}`]: v }),
     theme: (uid, t) => ecrire({ [`themes.${uid}`]: t }),
+    widgetCle: (cle) => ecrire({ 'widget.cle': cle ?? deleteField() }),
     profil: (uid, qui) => ecrire({ [`profils.${uid}`]: qui }),
     regle: (mot, cat) => ecrire({ [`regles.${cleRegle(mot)}`]: { mot, cat } }),
     oublierRegle: (mot) => ecrire({ [`regles.${cleRegle(mot)}`]: deleteField() }),
