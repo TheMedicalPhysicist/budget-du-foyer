@@ -552,7 +552,7 @@ html { touch-action: manipulation; -webkit-text-size-adjust: 100%; text-size-adj
 .ico-voiture, .ico-essence { --ico: #1d4ed8; }
 .ico-epargne, .ico-revenus { --ico: #15803d; }
 .ico-virement, .ico-autre { --ico: var(--muet2); }
-:root[data-theme="sombre"] .ico-cat, :root[data-theme="radio"] .ico-cat, :root[data-theme="neon"] .ico-cat { color: color-mix(in srgb, var(--ico, var(--encre)) 55%, white); background: color-mix(in srgb, var(--ico, var(--encre)) 26%, transparent); }
+:root[data-theme="sombre"] .ico-cat, :root[data-theme="radio"] .ico-cat, :root[data-theme="neon"] .ico-cat, :root[data-theme="chalet"] .ico-cat { color: color-mix(in srgb, var(--ico, var(--encre)) 55%, white); background: color-mix(in srgb, var(--ico, var(--encre)) 26%, transparent); }
 @media (prefers-color-scheme: dark) { :root[data-theme="auto"] .ico-cat { color: color-mix(in srgb, var(--ico, var(--encre)) 55%, white); background: color-mix(in srgb, var(--ico, var(--encre)) 26%, transparent); } }
 .liste-abos li { gap: 12px; }
 
@@ -661,3 +661,110 @@ button:active:not(:disabled), .ajout:active { transform: scale(.97); transition:
 .obj-epargne .placement-form { grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); }
 .bilan .grille3 .carte:not(.sombre) { border: 1px solid var(--ligne); }
 @media (max-width: 700px) { .bilan .grille3 .carte { padding: 16px; } }
+
+/* ---------- Thème « Noël au chalet » : nuit de montagne, neige, rouge et or ---------- */
+:root[data-theme="chalet"] {
+  --fond: #0E1B33; --encre: #F4F8FF; --muet: #B4C3DC; --muet2: #A3B4D1; --ligne: #22375E; --bord: #34507F;
+  --flo: #5AB0FF; --flo-txt: #8CC8FF; --flo-clair: #16335A;
+  --laura: #FF7A8A; --laura-fonce: #FF8E9C; --laura-txt: #FFA3AE; --laura-clair: #3D1D2C;
+  --vert: #3CCB8A; --vert-clair: #12352B; --rouge: #FF5A5F; --rouge-clair: #3D1A24;
+  --carte: #15274A; --carte2: #1B3159; --gris: #22375E; --seg: #15274A; --pointille: #4A6696;
+  --sur-encre: #0E1B33; --sur-encre-muet: #3F5680; --toast-lien: #B3122E;
+  --alerte-txt: #FF9A9E; --bon-txt: #6FE3AE; --erreur-txt: #FFB8BB; --laura-tag: #FFA3AE; --sur-laura: #0E1B33;
+  --titre: 'Fredoka', 'Inter', system-ui, sans-serif; --chiffres: 'Fredoka', 'Inter', system-ui, sans-serif;
+  --rayon: 22px; --bord-carte: 1px solid rgba(255, 255, 255, .10);
+  --ombre: 0 10px 30px rgba(3, 8, 20, .45), inset 0 1px 0 rgba(255, 255, 255, .06);
+  --barre: linear-gradient(135deg, #E23A4E, #B3122E);
+  --accent: #F2C14E; --accent-nav: #F2C14E;
+  color-scheme: dark;
+}
+:root[data-theme="chalet"] body {
+  background:
+    url('./decor-chalet.svg') left max(360px, calc(50% - 270px)) top -10px / 156px auto no-repeat,
+    radial-gradient(ellipse 90% 50% at 50% 110%, rgba(234, 241, 255, .16), transparent 60%) fixed,
+    linear-gradient(180deg, #0A1428 0%, #0E1B33 45%, #18305A 100%) fixed;
+}
+:root[data-theme="chalet"] body::before { content: ''; position: fixed; inset: -200px 0 0; z-index: -1; pointer-events: none;
+  background:
+    radial-gradient(circle, rgba(255, 255, 255, .75) 1.4px, transparent 2px) 0 0 / 120px 120px,
+    radial-gradient(circle, rgba(255, 255, 255, .45) 1px, transparent 1.6px) 37px 61px / 90px 90px,
+    radial-gradient(circle, rgba(255, 255, 255, .30) 2px, transparent 2.6px) 71px 17px / 170px 170px;
+  animation: neige 24s linear infinite; }
+@keyframes neige { to { transform: translateY(200px); } }
+:root[data-theme="chalet"] h1 { font-weight: 700; letter-spacing: -.01em; }
+:root[data-theme="chalet"] h1::after { content: ' ❄'; font-size: .6em; vertical-align: .25em; color: #CFE3FF; }
+:root[data-theme="chalet"] h2 { font-weight: 600; }
+:root[data-theme="chalet"] .surtitre { color: var(--accent); }
+:root[data-theme="chalet"] .grand, :root[data-theme="chalet"] .chiffre { font-weight: 600; }
+:root[data-theme="chalet"] .chiffre .apres, :root[data-theme="chalet"] .kpi .grand .petit { font-family: Inter, sans-serif; }
+:root[data-theme="chalet"] .carte { -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); background: color-mix(in srgb, var(--carte) 90%, transparent); }
+:root[data-theme="chalet"] .btn-noir, :root[data-theme="chalet"] .onglets button.actif, :root[data-theme="chalet"] .segments button.actif {
+  background: var(--barre); color: #fff; border-color: transparent; box-shadow: 0 6px 18px rgba(226, 58, 78, .35); }
+:root[data-theme="chalet"] .kpi.sombre { background: linear-gradient(135deg, #1F8A5B, #146B46); color: #fff; border-color: transparent; }
+:root[data-theme="chalet"] .kpi.sombre .lbl, :root[data-theme="chalet"] .kpi.sombre .muet { color: #D6F5E6; }
+:root[data-theme="chalet"] .toast { background: #F4F8FF; color: #0E1B33; }
+:root[data-theme="chalet"] :focus-visible { outline-color: var(--accent); }
+:root[data-theme="chalet"] .onglet-bas.centre svg { color: #fff; border: 3px solid #F2C14E; box-shadow: 0 8px 22px rgba(226, 58, 78, .45), 0 0 0 5px var(--fond); }
+:root[data-theme="chalet"] .onglet-bas.actif:not(.centre) svg { background: rgba(242, 193, 78, .16); }
+:root[data-theme="chalet"] .part.flo { color: #0E1B33; }
+@media (max-width: 760px) {
+  :root[data-theme="chalet"] .barre-bas { background: rgba(14, 27, 51, .80); border-color: rgba(255, 255, 255, .14); box-shadow: 0 10px 30px rgba(0, 0, 0, .5); }
+  :root[data-theme="chalet"] body { background-position: right 60px top 4px, 0 0, 0 0; background-size: 132px auto, auto, auto; }
+}
+@media (max-width: 720px) { :root[data-theme="chalet"] .onglets button.actif { background: none; box-shadow: none; color: var(--accent); } }
+
+/* ---------- Thème « Aventure pixel » : jeu d'aventure rétro, couleurs vives ---------- */
+:root[data-theme="aventure"] {
+  --fond: #DFF1FF; --encre: #1B1B2F; --muet: #4A4A66; --muet2: #55556F; --ligne: #D3DCEB; --bord: #1B1B2F;
+  --flo: #2F6FDF; --flo-txt: #1D4FAF; --flo-clair: #DCE8FF;
+  --laura: #FFB020; --laura-fonce: #E89400; --laura-txt: #8A4F00; --laura-clair: #FFF0CC;
+  --vert: #1E9E4A; --vert-clair: #DDF5E3; --rouge: #E3350D; --rouge-clair: #FFE2D9;
+  --carte: #FFFFFF; --carte2: #F4F8FF; --gris: #E6ECF5; --seg: #FFFFFF; --pointille: #1B1B2F;
+  --sur-encre: #FFFFFF; --sur-encre-muet: #D6D6E6; --toast-lien: #FFCC1A;
+  --alerte-txt: #B42708; --bon-txt: #11733A; --erreur-txt: #8E1C06; --laura-tag: #7A4600; --sur-laura: #1B1B2F;
+  --titre: 'Pixelify Sans', 'Inter', system-ui, sans-serif; --chiffres: 'Pixelify Sans', 'Inter', system-ui, sans-serif;
+  --rayon: 4px; --bord-carte: 3px solid #1B1B2F; --ombre: 5px 5px 0 #1B1B2F;
+  --barre: #E3350D; --accent: #E3350D; --accent-nav: #E3350D;
+  color-scheme: light;
+}
+:root[data-theme="aventure"] body {
+  background:
+    url('./decor-aventure.svg') left max(370px, calc(50% - 260px)) top 8px / 210px auto no-repeat,
+    linear-gradient(90deg, rgba(27, 27, 47, .035) 2px, transparent 2px) 0 0 / 24px 24px,
+    linear-gradient(rgba(27, 27, 47, .035) 2px, transparent 2px) 0 0 / 24px 24px,
+    linear-gradient(180deg, #BFE4FF 0%, #DFF1FF 40%, #EAF8E6 100%) fixed;
+  image-rendering: pixelated;
+}
+:root[data-theme="aventure"] h1 { font-weight: 700; color: #1B1B2F; text-shadow: 3px 3px 0 #FFCC1A; letter-spacing: .01em; }
+:root[data-theme="aventure"] h2 { font-weight: 700; }
+:root[data-theme="aventure"] .surtitre { font-family: 'Press Start 2P', monospace; font-size: 10px; letter-spacing: .04em; color: #1B1B2F; }
+:root[data-theme="aventure"] .surtitre::before { content: '▶ '; color: #E3350D; }
+:root[data-theme="aventure"] .grand, :root[data-theme="aventure"] .chiffre { font-weight: 700; }
+:root[data-theme="aventure"] .chiffre .apres, :root[data-theme="aventure"] .kpi .grand .petit { font-family: Inter, sans-serif; }
+:root[data-theme="aventure"] .grande-carte:hover { transform: translate(-2px, -2px); box-shadow: 7px 7px 0 #1B1B2F; }
+:root[data-theme="aventure"] .btn-noir, :root[data-theme="aventure"] .btn-blanc, :root[data-theme="aventure"] .ajout, :root[data-theme="aventure"] .in,
+:root[data-theme="aventure"] .onglets button, :root[data-theme="aventure"] .segments, :root[data-theme="aventure"] .segments button { border-radius: 4px; }
+:root[data-theme="aventure"] .btn-noir { background: #E3350D; color: #fff; border: 3px solid #1B1B2F; box-shadow: 3px 3px 0 #1B1B2F; }
+:root[data-theme="aventure"] .btn-noir:active { transform: translate(2px, 2px); box-shadow: 1px 1px 0 #1B1B2F; }
+:root[data-theme="aventure"] .btn-blanc, :root[data-theme="aventure"] .in { border: 2px solid #1B1B2F; }
+:root[data-theme="aventure"] .segments { border: 3px solid #1B1B2F; box-shadow: 4px 4px 0 #1B1B2F; }
+:root[data-theme="aventure"] .onglets button.actif, :root[data-theme="aventure"] .segments button.actif { background: #E3350D; color: #fff; border-color: #1B1B2F; box-shadow: none; }
+:root[data-theme="aventure"] .kpi.sombre { background: #2F6FDF; color: #fff; }
+:root[data-theme="aventure"] .kpi.sombre .lbl, :root[data-theme="aventure"] .kpi.sombre .muet { color: #E3EDFF; }
+:root[data-theme="aventure"] .jauge, :root[data-theme="aventure"] .barre-prog { border-radius: 0; border: 2px solid #1B1B2F; background: #fff; }
+:root[data-theme="aventure"] .jauge > div, :root[data-theme="aventure"] .barre-prog > span { border-radius: 0;
+  background-image: repeating-linear-gradient(90deg, transparent 0 8px, rgba(255, 255, 255, .35) 8px 10px); }
+:root[data-theme="aventure"] .barre-prog > span { background-color: #1E9E4A; }
+:root[data-theme="aventure"] .partage { border-radius: 4px; border: 3px solid #1B1B2F; }
+:root[data-theme="aventure"] .ico-cat { border-radius: 4px; }
+:root[data-theme="aventure"] .toast { background: #1B1B2F; border-radius: 4px; box-shadow: 4px 4px 0 #E3350D; }
+:root[data-theme="aventure"] .onglet-bas { font-family: 'Pixelify Sans', Inter, sans-serif; font-size: 12px; }
+:root[data-theme="aventure"] .onglet-bas.centre svg { border-radius: 8px; color: #fff; border: 3px solid #1B1B2F; box-shadow: 3px 3px 0 #1B1B2F, 0 0 0 6px var(--fond); }
+:root[data-theme="aventure"] .onglet-bas.actif:not(.centre) svg { background: #FFCC1A; color: #1B1B2F; border-radius: 4px; }
+@media (max-width: 760px) {
+  :root[data-theme="aventure"] .barre-bas { background: #fff; border: 3px solid #1B1B2F; border-radius: 8px; box-shadow: 5px 5px 0 #1B1B2F; -webkit-backdrop-filter: none; backdrop-filter: none; }
+  :root[data-theme="aventure"] body { background-position: right 60px top 8px, 0 0, 0 0, 0 0; background-size: 168px auto, 24px 24px, 24px 24px, auto; }
+}
+@media (max-width: 720px) { :root[data-theme="aventure"] .onglets button.actif { background: none; color: #E3350D; } }
+@media (prefers-reduced-motion: reduce) { :root[data-theme="chalet"] body::before { animation: none; } }
+:root[data-theme="aventure"] .personne { border-radius: 4px; border: 2px solid #1B1B2F; }
