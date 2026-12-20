@@ -14,6 +14,7 @@ import {
 import { cleReleve } from './lib/donnees.js';
 import { lireRelevePDF, textePDF } from './lib/releve-pdf.js';
 import { estPEA, lireAchatsPEA, portefeuille, cleCours } from './lib/pea.js';
+import { etatObjectif, bilanAnnee, libelleMois } from './lib/objectifs.js';
 import { lireTheme, choisirTheme, themeChoisi, THEME_DE } from './theme.js';
 
 const PROPRIOS = { commun: 'Commun', flo: 'Flo', laura: 'Laura' };
@@ -105,6 +106,19 @@ export default function App({ user, onLogout }) {
   const [theme, setTheme] = useState(lireTheme);
   const [mois, setMois] = useState(null); // mois clôturés
   const [rappelMasque, setRappelMasque] = useState(() => localStorage.getItem('budget-rappel') || '');
+  const [bilanMasque, setBilanMasque] = useState(() => localStorage.getItem('budget-bilan') || '');
+  // Lien de la notification « bilan de l'année » : ouvre directement le bilan.
+  useEffect(() => {
+    if (!new URLSearchParams(location.search).has('bilan')) return;
+    setOngletBrut('historique');
+    sessionStorage.setItem('budget-vers-bilan', '1');
+    history.replaceState(null, '', location.pathname);
+  }, []);
+  useEffect(() => {
+    if (onglet !== 'historique' || !sessionStorage.getItem('budget-vers-bilan')) return undefined;
+    const t = setTimeout(() => { document.getElementById('bilan')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); sessionStorage.removeItem('budget-vers-bilan'); }, 150);
+    return () => clearTimeout(t);
+  }, [onglet, Boolean(data)]); // eslint-disable-line
   const chargerMois = async () => {
     try {
       const snap = await getDocs(collection(db, 'foyer', 'principal', 'mois'));
@@ -247,6 +261,10 @@ export default function App({ user, onLogout }) {
     : jour >= 25 && !clos.has(courant) ? courant
       : jour <= 7 && mois.length > 0 && !clos.has(moisPrecedent(courant)) ? moisPrecedent(courant) : null;
   const rappel = aCloturer && rappelMasque !== aCloturer ? aCloturer : null;
+  // Bilan de l'année : proposé du 15 décembre à la fin janvier.
+  const moisNum = new Date().getMonth() + 1;
+  const anBilan = moisNum === 12 && jour >= 15 ? annee : moisNum === 1 ? annee - 1 : null;
+  const bilanPropose = anBilan && bilanMasque !== String(anBilan) && Object.keys(data.releves).some((k) => k.startsWith(anBilan + '-')) ? anBilan : null;
   ctx.cloturerMois = aCloturer;
   // Mois à clôturer avec la clôture guidée : celui du rappel, sinon le mois dernier s'il n'est pas encore clôturé.
   ctx.moisGuide = mois === null ? null : aCloturer || (!clos.has(moisPrecedent(courant)) ? moisPrecedent(courant) : null);
@@ -257,7 +275,7 @@ export default function App({ user, onLogout }) {
       month: m, createdAt: new Date().toISOString(), createdBy: user?.email || '',
       salaryFlo: n(s.salaryFlo), salaryLaura: n(s.salaryLaura),
       communes: b.communes, partFlo: b.partFlo, partLaura: b.partLaura, persoFlo: b.persoFlo, persoLaura: b.persoLaura,
-      total: b.total, epargne: e.total, versements: e.mensuel, reel: depenseReelle(data.releves, m),
+      total: b.total, epargne: e.total, versements: e.mensuel, versFlo: b.versFlo, versLaura: b.versLaura, reel: depenseReelle(data.releves, m),
       expenses: data.expenses.map((x) => ({ id: x.id, label: x.label, amount: n(x.amount), owner: x.owner })),
     };
     try {
@@ -346,6 +364,16 @@ export default function App({ user, onLogout }) {
           </div>
         )}
 
+        {bilanPropose && !rappel && onglet !== 'historique' && (
+          <div className="bandeau rappel bandeau-bilan" role="status">
+            <span>Votre <b>bilan {bilanPropose}</b> est prêt : où est passé l'argent, les plus grosses hausses et ce que chacun a épargné.</span>
+            <span className="rappel-actions">
+              <button className="btn-noir" onClick={() => { sessionStorage.setItem('budget-vers-bilan', '1'); setOnglet('historique'); }}>Voir le bilan</button>
+              <button className="lien" onClick={() => { localStorage.setItem('budget-bilan', String(bilanPropose)); setBilanMasque(String(bilanPropose)); }}>Plus tard</button>
+            </span>
+          </div>
+        )}
+
         <main ref={mainRef} className={'mode-' + affichage}>
           {onglet === 'accueil' && <Accueil {...ctx} setOnglet={setOnglet} />}
           {onglet === 'budget' && <Budget {...ctx} />}
@@ -430,7 +458,7 @@ function Notifications({ data, user, qui, actions, setToast }) {
       {actif
         ? <span className="titre-ligne"><span className="petit">Activées sur cet appareil</span><button className="lien" onClick={desactiver}>Désactiver</button></span>
         : <button className="btn-blanc" onClick={activer} disabled={occupe}>{occupe ? 'Activation…' : 'Activer sur cet appareil'}</button>}
-      <span className="petit muet">Rappel de clôture du mois et alerte quand un poste dépasse le budget.</span>
+      <span className="petit muet">Rappel de clôture, alerte quand un poste atteint 80 % de son budget en cours de mois, dépassements et bilan de l'année.</span>
     </div>
   );
 }
@@ -677,7 +705,7 @@ function Anneau({ parts }) {
 }
 
 /* ---------- Épargne ---------- */
-function Epargne({ data, s, e, detail, liste, actions, setReglage, setToast }) { // eslint-disable-line
+function Epargne({ data, s, e, m, o, detail, liste, actions, setReglage, setToast }) { // eslint-disable-line
   const L = liste('savings');
   const cartes = [['flo', 'Épargne de Flo', 'var(--flo)'], ['laura', 'Épargne de Laura', 'var(--laura-fonce)'], ['commun', 'Épargne commune', 'var(--vert)']];
   const infos = data.savings.map((x) => ({ x, a: analyser(x, s.inflation) }));
@@ -704,6 +732,7 @@ function Epargne({ data, s, e, detail, liste, actions, setReglage, setToast }) {
           );
         })}
       </div>
+      <ObjectifsEpargne data={data} s={s} e={e} m={m} o={o} liste={liste} />
       <div className="carte">
         <div className="titre-ligne"><h2>Ce qu'on met de côté chaque mois</h2><span className="petit muet">{euros(e.mensuel)} par mois au total</span></div>
         <p className="petit muet">Le versement mensuel de chaque placement. Il sert à toutes les projections : maison, projets, épargne sur 10 ans.</p>
@@ -830,6 +859,85 @@ function Epargne({ data, s, e, detail, liste, actions, setReglage, setToast }) {
           </ul>
         </div>
       </div>
+    </div>
+  );
+}
+
+/* ---------- Objectifs d'épargne : jauge et date d'arrivée estimée ---------- */
+function ObjectifsEpargne({ data, s, e, m, o, liste }) {
+  const L = liste('objectifs');
+  const [edition, setEdition] = useState(null);
+  const aujourdhui = moisCourant();
+  const tauxNetDe = (p) => analyser(p, s.inflation).net;
+  // Apport de la maison : calculé avec toute l'épargne (moins les projets prévus avant), comme dans Maison.
+  const echeanceMaison = n(s.houseYear) ? `${Math.round(n(s.houseYear))}-12` : '';
+  const maisonEtat = m.apport > 0 ? etatObjectif({ cible: m.apport, deja: o.dispo, mensuel: e.mensuel, taux: e.tauxNet * 100, echeance: echeanceMaison }, [], aujourdhui) : null;
+  const lignes = [
+    ...(maisonEtat ? [{ id: 'maison', label: 'Apport de la maison', auto: true, x: maisonEtat }] : []),
+    ...data.objectifs.map((x) => ({ id: x.id, label: x.label, src: x, x: etatObjectif(x, data.savings, aujourdhui, tauxNetDe) })),
+  ];
+  const dans = (k) => (k <= 0 ? '' : ` (dans ${dureeMois(k)})`);
+  return (
+    <div className="carte">
+      <div className="titre-ligne"><h2>Objectifs d'épargne</h2><span className="petit muet">Date d'arrivée estimée au rythme actuel, intérêts compris</span></div>
+      <div className="objectifs">
+        {lignes.map(({ id, label, auto, src, x }) => {
+          const ouvert = edition === id;
+          const couleur = x.atteint ? 'var(--vert)' : x.aTemps === false ? 'var(--rouge)' : 'var(--vert)';
+          return (
+            <div className={'objectif obj-epargne' + (ouvert ? ' ouvert' : '')} key={id}>
+              <div className="obj-tete">
+                <IconeCat label={label} cle={auto ? 'maison' : undefined} />
+                <div className="placement-nom">
+                  <b>{label || 'Objectif'}</b>
+                  <span className="petit muet">{auto ? "Toute l'épargne du foyer" : x.placement ? `Sur ${x.placement.label || 'le placement'}` : 'Mis de côté à part'}</span>
+                </div>
+                {!auto && (
+                  <button className="btn-blanc petit-btn btn-modif" aria-expanded={ouvert} aria-label={(ouvert ? 'Terminer la modification de ' : 'Modifier ') + (label || 'cet objectif')} onClick={() => { vibrer(); setEdition(ouvert ? null : id); }}>
+                    <Icone d={ouvert ? 'M5 12l5 5L20 7' : 'M4 20h4L19 9l-4-4L4 16v4zM13.5 6.5l4 4'} taille={15} /><span>{ouvert ? 'OK' : 'Modifier'}</span>
+                  </button>
+                )}
+              </div>
+              <div className="obj-chiffres"><span className="gras">{euros(x.deja)}</span><span className="muet"> sur {euros(x.cible)}</span><span className="obj-pct">{Math.round(x.pct)} %</span></div>
+              <div className="jauge epaisse" role="progressbar" aria-valuenow={Math.round(x.pct)} aria-valuemin={0} aria-valuemax={100} aria-label={`${label} : ${Math.round(x.pct)} %`}>
+                <div style={{ width: x.pct + '%', background: couleur }} />
+              </div>
+              {x.cible <= 0 ? <p className="petit muet">Indiquez le montant visé.</p>
+                : x.atteint ? <p className="petit c-vert gras">Objectif atteint ✓</p>
+                  : x.arrivee ? (
+                    <p className="obj-date">Atteint en <b>{libelleMois(x.arrivee)}</b><span className="muet">{dans(x.mois)}</span></p>
+                  ) : <p className="petit muet">Pas encore de date : ajoutez un versement mensuel.</p>}
+              {!x.atteint && x.cible > 0 && <p className="petit muet">{x.mensuel > 0 ? `+ ${euros(x.mensuel)} par mois` : 'Aucun versement mensuel'}{x.taux > 0 ? ` · ${pct(x.taux, 2)} net` : ''}</p>}
+              {!x.atteint && x.echeance && (
+                x.aTemps
+                  ? <p className="petit c-vert">Dans les temps pour {libelleMois(x.echeance)}.</p>
+                  : x.besoin != null
+                    ? <p className="petit c-rouge">Pour {libelleMois(x.echeance)}, il faudrait {euros(x.besoin)} par mois{x.besoin > x.mensuel ? ` (+ ${euros(x.besoin - x.mensuel)})` : ''}.</p>
+                    : <p className="petit c-rouge">L'échéance de {libelleMois(x.echeance)} est passée.</p>
+              )}
+              {auto && <p className="petit muet">Calculé comme dans Maison : épargne totale, moins les projets prévus avant l'achat.</p>}
+              {ouvert && src && (
+                <div className="placement-form">
+                  <label><span>Nom</span><Saisie className="in" value={src.label} maxLength={120} onChange={L.maj(id, 'label')} /></label>
+                  <label><span>Montant visé (€)</span><Saisie className="in" type="number" min="0" inputMode="decimal" value={src.cible} onChange={L.maj(id, 'cible')} /></label>
+                  <label><span>Où est l'argent</span>
+                    <select className="in" value={src.placement || ''} onChange={L.maj(id, 'placement')}>
+                      <option value="">Montant saisi à la main</option>
+                      {data.savings.map((p) => <option key={p.id} value={p.id}>{p.label || 'Placement'} ({PROPRIOS[p.owner || 'commun']})</option>)}
+                    </select>
+                  </label>
+                  {!src.placement && <label><span>Déjà de côté (€)</span><Saisie className="in" type="number" min="0" inputMode="decimal" value={src.deja} onChange={L.maj(id, 'deja')} /></label>}
+                  <label><span>Versé par mois (€)</span><Saisie className="in" type="number" min="0" inputMode="decimal" placeholder={x.placement ? String(n(x.placement.monthly)) : ''} value={src.mensuel ?? ''} onChange={L.maj(id, 'mensuel')} /></label>
+                  <label><span>Pour quand (facultatif)</span><input className="in" type="month" value={src.echeance || ''} onChange={L.maj(id, 'echeance')} /></label>
+                  {x.placement && <p className="petit muet obj-aide">Le solde et le taux viennent du placement. Laissez « versé par mois » vide pour reprendre son versement.</p>}
+                  <button className="btn-blanc c-rouge supprimer-placement" onClick={() => { setEdition(null); L.supprimer(src); }}>Supprimer cet objectif</button>
+                </div>
+              )}
+            </div>
+          );
+        })}
+      </div>
+      <button className="ajout" onClick={() => setEdition(L.ajouter({ label: 'Nouvel objectif', cible: 5000, deja: 0, mensuel: 100 }))}>+ Ajouter un objectif</button>
     </div>
   );
 }
@@ -1679,7 +1787,7 @@ function ListeOps({ ops, categories, onChange }) {
 }
 
 /* ---------- Historique ---------- */
-function Historique({ data, setToast, detail, actions, mois, chargerMois: charger, cloturerMois, cloturer: cloturerMoisFn }) {
+function Historique({ data, b, e, setToast, detail, actions, mois, chargerMois: charger, cloturerMois, cloturer: cloturerMoisFn }) {
   const [choisi, setChoisi] = useState(null);
   const [occupe, setOccupe] = useState(false);
   // Mois à clôturer : celui du rappel (le mois dernier, s'il a été oublié), sinon le mois en cours.
@@ -1729,6 +1837,7 @@ function Historique({ data, setToast, detail, actions, mois, chargerMois: charge
   const sel = mois?.find((x) => x.month === choisi);
   return (
     <div className="pile large">
+      <BilanAnnee data={data} mois={mois} b={b} e={e} />
       <div className="carte">
         <div className="titre-ligne">
           <h2>Historique des mois</h2>
@@ -1805,6 +1914,106 @@ function Historique({ data, setToast, detail, actions, mois, chargerMois: charge
           </ul>
         </div>
       )}
+    </div>
+  );
+}
+
+/* ---------- Bilan de l'année ---------- */
+function BilanAnnee({ data, mois, b, e }) {
+  const maintenant = moisCourant();
+  const annees = [...new Set([
+    ...Object.keys(data.releves).map((k) => k.slice(0, 4)),
+    ...(mois || []).map((x) => x.month.slice(0, 4)),
+  ])].sort().reverse();
+  // En janvier, le bilan montre l'année qui vient de se terminer.
+  const defaut = maintenant.slice(5, 7) === '01' && annees.includes(String(Number(maintenant.slice(0, 4)) - 1)) ? String(Number(maintenant.slice(0, 4)) - 1) : annees[0];
+  const [choix, setChoix] = useState(null);
+  const an = choix || defaut;
+  const bl = useMemo(() => (an ? bilanAnnee({
+    releves: data.releves, moisClotures: mois || [], annee: an, depenses: data.expenses,
+    epargneActuelle: e.total, versCourant: { flo: b.versFlo, laura: b.versLaura }, moisActuel: maintenant,
+  }) : null), [an, data.releves, mois, data.expenses, e.total, b.versFlo, b.versLaura, maintenant]);
+  if (!bl) return null;
+  const enCours = an === maintenant.slice(0, 4) && maintenant.slice(5, 7) !== '12';
+  const top = bl.categories.slice(0, 6);
+  const reste = bl.categories.slice(6).reduce((t, c) => t + c.total, 0);
+  const maxCat = Math.max(1, ...top.map((c) => c.total), reste);
+  const nomCourt = (m) => libelleMois(m).split(' ')[0];
+  const periode = (ms) => (ms.length === 1 ? nomCourt(ms[0]) : `${nomCourt(ms[0])} à ${nomCourt(ms[ms.length - 1])}`);
+  return (
+    <div className="carte bilan" id="bilan">
+      <div className="titre-ligne">
+        <h2>Bilan {an}</h2>
+        {annees.length > 1
+          ? <select className="in petit-select" aria-label="Année du bilan" value={an} onChange={(ev) => setChoix(ev.target.value)}>{annees.map((a) => <option key={a} value={a}>{a}</option>)}</select>
+          : <span className="petit muet">{enCours ? `Année en cours, jusqu'à ${nomCourt(maintenant)}` : ''}</span>}
+      </div>
+      <div className="grille3">
+        <div className="carte kpi sombre">
+          <div className="lbl">Dépensé en {an}</div>
+          <div className="grand">{bl.moisCouverts.length ? <Compteur valeur={bl.total} /> : '—'}</div>
+          <div className="petit muet">{bl.moisCouverts.length ? `${bl.moisCouverts.length} mois de relevés · ${euros(bl.moyenne)} par mois en moyenne` : 'Aucun relevé importé pour cette année'}</div>
+        </div>
+        <div className="carte kpi">
+          <div className="lbl">Mis de côté en {an}</div>
+          <div className="grand c-vert"><Compteur valeur={bl.verse.total} /></div>
+          <div className="petit muet">D'après les versements mensuels{enCours ? `, de janvier à ${nomCourt(maintenant)}` : ''}</div>
+        </div>
+        <div className="carte kpi">
+          <div className="lbl">Épargne totale</div>
+          <div className="grand"><Compteur valeur={bl.evolution ? bl.evolution.apres : e.total} /></div>
+          <div className="petit muet">{bl.evolution && Math.abs(bl.evolution.gain) >= 1
+            ? <><span className={bl.evolution.gain >= 0 ? 'c-vert' : 'c-rouge'}>{bl.evolution.gain >= 0 ? '+ ' : '− '}{euros(Math.abs(bl.evolution.gain))}</span> depuis {nomCourt(bl.evolution.depuis)}</>
+            : 'Clôturez les mois pour suivre son évolution'}</div>
+        </div>
+      </div>
+
+      <div className="bilan-blocs">
+        <div className="bilan-bloc">
+          <h3>Ce que chacun a épargné</h3>
+          {[['flo', 'Flo'], ['laura', 'Laura']].map(([k, nom]) => (
+            <div className="barre-ligne" key={k}>
+              <div className="titre-ligne petit"><b className={'c-' + k}>{nom}</b><b>{euros(bl.verse[k])}</b></div>
+              <div className="jauge"><div style={{ width: (bl.verse.total > 0 ? (bl.verse[k] / bl.verse.total) * 100 : 0) + '%', background: `var(--${k})` }} /></div>
+            </div>
+          ))}
+          <p className="petit muet">Ses placements à lui ou à elle, plus sa part des versements communs (au prorata des salaires).</p>
+        </div>
+
+        <div className="bilan-bloc">
+          <h3>Où est passé l'argent</h3>
+          {top.length === 0 && <p className="petit muet">Importez des relevés dans Relevés pour voir la répartition.</p>}
+          {top.map((c) => (
+            <div className="barre-ligne" key={c.categorie}>
+              <div className="titre-ligne petit"><span className="avec-ico"><IconeCat label={c.categorie} />{c.categorie}</span><span><b>{euros(c.total)}</b> <span className="muet">· {Math.round(c.part * 100)} %</span></span></div>
+              <div className="jauge fine"><div style={{ width: (c.total / maxCat) * 100 + '%', background: 'var(--flo)' }} /></div>
+            </div>
+          ))}
+          {reste > 0 && <div className="titre-ligne petit muet"><span>Autres postes</span><span>{euros(reste)}</span></div>}
+          {bl.plusCher && bl.moisComplets > 1 && <p className="petit muet">Mois le plus cher : <b>{nomCourt(bl.plusCher.mois)}</b>, {euros(bl.plusCher.total)}.</p>}
+        </div>
+
+        <div className="bilan-bloc">
+          <h3>Les plus grosses hausses</h3>
+          {bl.hausses.length > 0 ? bl.hausses.map((h) => (
+            <div className="titre-ligne petit bilan-hausse" key={h.categorie}>
+              <span className="avec-ico"><IconeCat label={h.categorie} /><span className="pile serre"><b>{h.categorie}</b><span className="muet">{euros(h.avant)} → {euros(h.apres)} par mois</span></span></span>
+              <b className="c-rouge">+ {euros(h.ecart)}</b>
+            </div>
+          )) : (
+            <p className="petit muet">{bl.moisComplets < 4 ? 'Il faut au moins 4 mois de relevés pour comparer le début et la fin de l\'année.' : 'Aucune hausse notable : les dépenses sont restées stables.'}</p>
+          )}
+          {bl.hausses.length > 0 && <p className="petit muet">Dépense moyenne par mois : {periode(bl.hausses[0].debut)}, puis {periode(bl.hausses[0].fin)}.</p>}
+          {bl.depassements.length > 0 && (
+            <>
+              <h3 className="bilan-sous">Au-dessus du budget sur l'année</h3>
+              {bl.depassements.map((d) => (
+                <div className="titre-ligne petit" key={d.categorie}><span>{d.categorie}</span><span><b className="c-rouge">+ {euros(d.ecart)}</b> <span className="muet">sur {euros(d.prevu)} prévus</span></span></div>
+              ))}
+            </>
+          )}
+        </div>
+      </div>
     </div>
   );
 }

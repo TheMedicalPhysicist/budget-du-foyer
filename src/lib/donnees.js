@@ -1,7 +1,7 @@
 // Conversion entre le format de l'appli (listes) et le format stocké dans Firestore
 // (dictionnaires par identifiant, pour que deux personnes puissent modifier des lignes différentes en même temps).
 
-export const LISTES = ['expenses', 'savings', 'projects'];
+export const LISTES = ['expenses', 'savings', 'projects', 'objectifs'];
 export const REGLAGES_DEFAUT = {
   salaryFlo: 0, salaryLaura: 0, housePrice: 500000, houseYear: new Date().getFullYear() + 4,
   loanRate: 3.9, loanYears: 25, insuranceRate: 0.3, notaryPct: 7.5, downPct: 10, inflation: 2.9,
@@ -79,6 +79,11 @@ export function lireFichier(texte) {
     expenses: d.expenses.slice(0, 300).map((x) => ({ label: str(x.label), amount: num(x.amount), owner: owner(x.owner) })),
     savings: (d.savings || []).slice(0, 300).map((x) => ({ label: str(x.label), owner: owner(x.owner), balance: num(x.balance), rate: num(x.rate), monthly: num(x.monthly), ...(TYPES_OK.includes(x.type) ? { type: x.type } : {}) })),
     projects: (d.projects || []).slice(0, 300).map((x) => ({ label: str(x.label), cost: num(x.cost), year: Math.round(num(x.year)), ...(x.month >= 1 && x.month <= 12 ? { month: Math.round(num(x.month)) } : {}) })),
+    objectifs: (Array.isArray(d.objectifs) ? d.objectifs : []).slice(0, 100).map((x) => ({
+      label: str(x.label), cible: num(x.cible), deja: num(x.deja), mensuel: x.mensuel === '' || x.mensuel == null ? '' : num(x.mensuel),
+      ...(/^[A-Za-z0-9_-]{1,40}$/.test(x.placement || '') ? { placement: x.placement } : {}),
+      ...(/^\d{4}-\d{2}$/.test(x.echeance || '') ? { echeance: x.echeance } : {}),
+    })),
     regles: (Array.isArray(d.regles) ? d.regles : []).slice(0, 500).filter((r) => r && r.mot && r.cat).map((r) => ({ mot: str(r.mot), cat: str(r.cat) })),
     releves: lireReleves(d.releves),
     pea: lirePEA(d.pea),

@@ -634,3 +634,30 @@ button:active:not(:disabled), .ajout:active { transform: scale(.97); transition:
   .t-depenses .ligne.pied { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
   .t-depenses .ligne.pied > span:first-child { grid-column: auto; }
 }
+
+/* ===== Objectifs d'épargne ===== */
+.obj-epargne { gap: 10px; }
+.obj-tete { display: flex; align-items: center; gap: 10px; }
+.obj-tete .placement-nom { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.obj-chiffres { display: flex; align-items: baseline; gap: 4px; font-size: 15px; }
+.obj-pct { margin-left: auto; font-weight: 700; }
+.obj-date { margin: 0; font-size: 15px; }
+.obj-date .muet { font-size: 13px; }
+.obj-epargne p { margin: 0; }
+.obj-epargne .placement-form { margin-top: 4px; }
+.obj-aide { grid-column: 1 / -1; }
+
+/* ===== Bilan de l'année ===== */
+.bilan { display: flex; flex-direction: column; gap: 16px; }
+.bilan .grille3 .carte { box-shadow: none; }
+.bilan-blocs { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 14px; }
+.bilan-bloc { border: 1px solid var(--ligne); border-radius: 14px; padding: 14px; display: flex; flex-direction: column; gap: 10px; }
+.bilan-bloc h3 { margin: 0; font-size: 15px; }
+.bilan-bloc p { margin: 0; }
+.bilan-sous { margin-top: 6px !important; }
+.bilan-hausse .pile { gap: 0; }
+.petit-select { width: auto; padding: 6px 10px; }
+.obj-epargne.ouvert { grid-column: 1 / -1; }
+.obj-epargne .placement-form { grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); }
+.bilan .grille3 .carte:not(.sombre) { border: 1px solid var(--ligne); }
+@media (max-width: 700px) { .bilan .grille3 .carte { padding: 16px; } }
