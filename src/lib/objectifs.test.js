@@ -97,3 +97,17 @@ describe('notification à 80 % en cours de mois', () => {
     expect(l.find((x) => x.tag === 'bilan')).toMatchObject({ cle: 'bilan-2026', url: './?bilan' });
   });
 });
+
+describe('widget iPhone', () => {
+  it('résumé sans libellés et script avec la clé', async () => {
+    const { resumeWidget, scriptWidget, nouvelleCle } = await import('./widget.js');
+    const r = resumeWidget({ b: { resteFlo: 812.4, resteLaura: 2100, total: 1400 }, s: { salaryFlo: 1915, salaryLaura: 5000 }, e: { total: 32000 }, releves: { '2026-12_flo': { ops: [{ d: '2026-12-02', l: 'LIDL', m: -50, c: 'Courses' }] } }, depenses: [], mois: '2026-12' });
+    expect(r).toMatchObject({ resteFlo: 812, resteLaura: 2100, depenseMois: 50, prevuMois: 1400 });
+    expect(JSON.stringify(r)).not.toContain('LIDL');
+    const cle = nouvelleCle();
+    expect(cle).toMatch(/^[A-Za-z0-9]{32}$/);
+    const sc = scriptWidget(cle);
+    expect(sc).toContain(`/widget/${cle}?key=`);
+    expect(() => new Function('config', 'Script', 'ListWidget', sc.replace(/await /g, ''))).not.toThrow();
+  });
+});

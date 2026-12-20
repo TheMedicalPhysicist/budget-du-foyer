@@ -768,3 +768,48 @@ button:active:not(:disabled), .ajout:active { transform: scale(.97); transition:
 @media (max-width: 720px) { :root[data-theme="aventure"] .onglets button.actif { background: none; color: #E3350D; } }
 @media (prefers-reduced-motion: reduce) { :root[data-theme="chalet"] body::before { animation: none; } }
 :root[data-theme="aventure"] .personne { border-radius: 4px; border: 2px solid #1B1B2F; }
+/* ===== Widget iPhone ===== */
+.etapes-widget { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 4px; }
+.widget-iphone .lien { align-self: flex-start; }
+
+/* ===== Export PDF ===== */
+.export-ligne { justify-content: flex-start; flex-wrap: wrap; gap: 10px; }
+.export-ligne .in { width: auto; min-width: 200px; }
+body.avec-rapport { overflow: hidden; }
+.rapport-fond { position: fixed; inset: 0; z-index: 50; background: #E9EBF0; overflow: auto; -webkit-overflow-scrolling: touch; padding: 0 0 40px; }
+.rapport-barre { position: sticky; top: 0; z-index: 1; display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 12px max(16px, env(safe-area-inset-left)); padding-top: max(12px, env(safe-area-inset-top)); background: #fff; border-bottom: 1px solid #DDE0E8; color: #111; }
+.rapport-barre .muet { color: #667; flex: 1 1 260px; }
+.rapport { --r-encre: #14161F; --r-muet: #6B7080; --r-ligne: #E3E5EC; background: #fff; color: var(--r-encre); font-family: Inter, system-ui, sans-serif; max-width: 800px; margin: 24px auto; padding: 44px 48px; box-shadow: 0 6px 30px rgba(0,0,0,.08); border-radius: 6px; font-size: 13px; line-height: 1.45; }
+.rapport header { display: flex; justify-content: space-between; align-items: flex-end; gap: 16px; border-bottom: 3px solid var(--r-encre); padding-bottom: 14px; margin-bottom: 20px; }
+.rapport h1 { margin: 2px 0 0; font-size: 26px; letter-spacing: -.01em; }
+.rapport h2 { font-size: 15px; margin: 0 0 8px; }
+.rapport section { margin-top: 22px; break-inside: avoid; }
+.r-sur { font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; color: var(--r-muet); }
+.r-note { color: var(--r-muet); font-size: 11.5px; font-weight: 400; }
+.rapport p.r-note { margin: 6px 0 0; }
+.r-chiffres { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }
+.r-chiffres div { border: 1px solid var(--r-ligne); border-radius: 8px; padding: 10px 12px; display: flex; flex-direction: column; gap: 2px; }
+.r-chiffres span { font-size: 11px; color: var(--r-muet); }
+.r-chiffres b { font-size: 18px; }
+.rapport table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.rapport th { text-align: left; font-size: 11px; text-transform: uppercase; letter-spacing: .04em; color: var(--r-muet); font-weight: 600; padding: 6px 8px; border-bottom: 1px solid var(--r-encre); }
+.rapport td { padding: 6px 8px; border-bottom: 1px solid var(--r-ligne); }
+.rapport tfoot td { font-weight: 700; border-bottom: 0; border-top: 1px solid var(--r-encre); }
+.rapport .d { text-align: right; white-space: nowrap; }
+.rapport .r-rouge { color: #C62828; font-weight: 600; }
+.rapport footer { margin-top: 28px; padding-top: 10px; border-top: 1px solid var(--r-ligne); }
+@media (max-width: 700px) {
+  .rapport { margin: 10px; padding: 22px 16px; font-size: 12px; }
+  .rapport header { flex-direction: column; align-items: flex-start; }
+  .r-chiffres { grid-template-columns: 1fr 1fr; }
+  .rapport td, .rapport th { padding: 5px 4px; }
+}
+@media print {
+  @page { size: A4; margin: 14mm; }
+  body.avec-rapport { overflow: visible; background: #fff !important; background-image: none !important; }
+  body.avec-rapport #root { display: none !important; }
+  body.avec-rapport .rapport-fond { position: static; background: #fff; overflow: visible; padding: 0; }
+  .rapport-barre { display: none !important; }
+  .rapport { box-shadow: none; margin: 0; padding: 0; max-width: none; border-radius: 0; font-size: 11.5px; }
+  .r-chiffres { grid-template-columns: repeat(4, 1fr); }
+}
