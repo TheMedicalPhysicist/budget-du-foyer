@@ -47,6 +47,9 @@ export function versStockage(d) {
   return out;
 }
 
+/** Réglages propres aux comptes et appareils : une restauration ne doit pas les effacer. */
+export const reglagesGardes = (doc) => Object.fromEntries(['notifs', 'themes', 'vues', 'affichage', 'widget'].filter((k) => doc?.[k]).map((k) => [k, doc[k]]));
+
 /** Clé de stockage d'une règle de classement (mot-clé -> poste). */
 export const cleRegle = (mot) => 'r' + Array.from(String(mot).toLowerCase()).reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7).toString(36);
 
@@ -74,14 +77,16 @@ export function lireFichier(texte) {
   const owner = (o) => (['commun', 'flo', 'laura'].includes(o) ? o : 'commun');
   const num = (v) => (Number.isFinite(Number(v)) ? Number(v) : 0);
   const str = (v) => String(v ?? '').slice(0, 120);
+  // Identifiants gardés : un objectif peut suivre un placement précis.
+  const idDe = (x) => (/^[A-Za-z0-9_-]{1,40}$/.test(x.id || '') ? { id: x.id } : {});
   return {
     exampleSavings: Boolean(d.exampleSavings),
     settings: Object.fromEntries(Object.keys(REGLAGES_DEFAUT).map((k) => [k, num(d.settings?.[k] ?? REGLAGES_DEFAUT[k])])),
-    expenses: d.expenses.slice(0, 300).map((x) => ({ label: str(x.label), amount: num(x.amount), owner: owner(x.owner) })),
-    savings: (d.savings || []).slice(0, 300).map((x) => ({ label: str(x.label), owner: owner(x.owner), balance: num(x.balance), rate: num(x.rate), monthly: num(x.monthly), ...(TYPES_OK.includes(x.type) ? { type: x.type } : {}) })),
-    projects: (d.projects || []).slice(0, 300).map((x) => ({ label: str(x.label), cost: num(x.cost), year: Math.round(num(x.year)), ...(x.month >= 1 && x.month <= 12 ? { month: Math.round(num(x.month)) } : {}) })),
+    expenses: d.expenses.slice(0, 300).map((x) => ({ ...idDe(x), label: str(x.label), amount: num(x.amount), owner: owner(x.owner) })),
+    savings: (d.savings || []).slice(0, 300).map((x) => ({ ...idDe(x), label: str(x.label), owner: owner(x.owner), balance: num(x.balance), rate: num(x.rate), monthly: num(x.monthly), ...(TYPES_OK.includes(x.type) ? { type: x.type } : {}) })),
+    projects: (d.projects || []).slice(0, 300).map((x) => ({ ...idDe(x), label: str(x.label), cost: num(x.cost), year: Math.round(num(x.year)), ...(x.month >= 1 && x.month <= 12 ? { month: Math.round(num(x.month)) } : {}) })),
     objectifs: (Array.isArray(d.objectifs) ? d.objectifs : []).slice(0, 100).map((x) => ({
-      label: str(x.label), cible: num(x.cible), deja: num(x.deja), mensuel: x.mensuel === '' || x.mensuel == null ? '' : num(x.mensuel),
+      ...idDe(x), label: str(x.label), cible: num(x.cible), deja: num(x.deja), mensuel: x.mensuel === '' || x.mensuel == null ? '' : num(x.mensuel),
       ...(/^[A-Za-z0-9_-]{1,40}$/.test(x.placement || '') ? { placement: x.placement } : {}),
       ...(/^\d{4}-\d{2}$/.test(x.echeance || '') ? { echeance: x.echeance } : {}),
     })),

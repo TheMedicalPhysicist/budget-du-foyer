@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { doc, onSnapshot, updateDoc, setDoc, deleteField, serverTimestamp } from 'firebase/firestore';
 import { db } from './firebase.js';
-import { versAppli, versStockage, nouvelId, cleRegle } from './lib/donnees.js';
+import { versAppli, versStockage, reglagesGardes, nouvelId, cleRegle } from './lib/donnees.js';
 
 export const refFoyer = () => doc(db, 'foyer', 'principal');
 
@@ -55,7 +55,7 @@ export function useFoyer(user) {
       ...Object.fromEntries(Object.entries(maj).map(([k, ops]) => [`releves.${k}`, { ops }])),
       ...Object.fromEntries(purger.map((k) => [`releves.${k}`, deleteField()])),
     }),
-    remplacerTout: (donnees) => setDoc(refFoyer(), { ...versStockage(donnees), ...signer }),
+    remplacerTout: (donnees) => setDoc(refFoyer(), { ...versStockage(donnees), ...reglagesGardes(brut), ...signer }),
   };
 
   return {
