@@ -11,9 +11,17 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&family=JetBrains+Mono:wght@500;700&family=Quicksand:wght@500;600;700&family=Anton&family=Fredoka:wght@500;600;700&family=Pixelify+Sans:wght@500;700&family=Press+Start+2P&display=swap" rel="stylesheet">
+<script>
+// Fond du bon thème dès l'ouverture (évite l'éclair blanc avant le chargement de l'appli).
+try {
+  var t = localStorage.getItem('budget-theme') || 'auto';
+  if (t === 'auto') t = matchMedia('(prefers-color-scheme: dark)').matches ? 'sombre' : 'clair';
+  document.documentElement.style.background = { sombre: '#0F1117', radio: '#07111F', dentiste: '#FFF0F5', neon: '#12081F', chalet: '#0E1B33', aventure: '#DFF1FF' }[t] || '#F4F5FA';
+} catch (e) { /* stockage indisponible */ }
+</script>
 <title>Budget du foyer</title>
-  <script type="module" crossorigin src="./assets/index-DdDYHUil.js"></script>
-  <link rel="stylesheet" crossorigin href="./assets/index-BIlJ-9IU.css">
+  <script type="module" crossorigin src="./assets/index-BHgWGArp.js"></script>
+  <link rel="stylesheet" crossorigin href="./assets/index-BMfAXyd5.css">
 </head>
 <body>
 <div id="root"></div>
