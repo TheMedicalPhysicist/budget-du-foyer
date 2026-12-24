@@ -68,7 +68,7 @@ describe('relevés bancaires', () => {
 });
 
 import { motCle, fusionner, opsDuMois, depenseReelle, aPurger } from './releves.js';
-import { lireFichier, versAppli, versStockage } from './donnees.js';
+import { lireFichier, versAppli, versStockage, reglagesGardes } from './donnees.js';
 describe('relevés stockés', () => {
   const rel = {
     '2026-11_commun': { ops: [{ d: '2026-11-03', l: 'CB CARREFOUR', m: -50, c: 'Courses' }, { d: '2026-11-04', l: 'VIR INTERNE', m: -500, c: 'Virements internes' }] },
@@ -228,5 +228,17 @@ describe('icônes par catégorie', () => {
     expect(iconeDe('Box internet')).toBe('internet');
     expect(iconeDe('Truc bizarre')).toBe('autre');
     expect(ICONES[iconeDe('Loyer')]).toBeTruthy();
+  });
+});
+
+describe('Sauvegarde et restauration', () => {
+  it('garde les objectifs et leur lien avec un placement', () => {
+    const d = lireFichier(JSON.stringify({ expenses: [], savings: [{ id: 's1', label: 'Livret A', balance: 10 }], objectifs: [{ id: 'o1', label: 'Voyage', cible: 100, placement: 's1' }] }));
+    const s = versStockage(d);
+    expect(s.savings.s1.label).toBe('Livret A');
+    expect(s.objectifs.o1.placement).toBe('s1');
+  });
+  it('ne touche pas aux réglages des comptes', () => {
+    expect(reglagesGardes({ themes: { a: 'radio' }, notifs: { appareils: {} }, expenses: {} })).toEqual({ themes: { a: 'radio' }, notifs: { appareils: {} } });
   });
 });

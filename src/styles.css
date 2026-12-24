@@ -241,7 +241,7 @@ details > summary { cursor: pointer; min-height: 44px; display: flex; align-item
 
 /* Impôts et cabinet */
 .recalcul { opacity: .55; transition: opacity .2s; }
-.cotisations { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 10px 22px; }
+.cotisations { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); gap: 10px 22px; }
 .kpi .grand .petit { font-family: Inter, sans-serif; font-weight: 500; }
 
 /* ---------- Thème radiothérapie (Flo) ---------- */
@@ -623,16 +623,27 @@ button:active:not(:disabled), .ajout:active { transform: scale(.97); transition:
 .detail-annee .total-annee { border-top: 1px solid var(--bord); padding-top: 8px; }
 .detail-annee .ico-cat { width: 26px; height: 26px; }
 
-/* ===== Budget sur téléphone : une dépense = nom / montant + pour qui / parts côte à côte ===== */
+/* ===== Budget sur téléphone : une dépense = nom + montant, puis pour qui + parts ===== */
 @media (max-width: 760px) {
-  .t-depenses .ligne:not(.tete):not(.pied) { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 44px; }
-  .t-depenses .ligne:not(.tete):not(.pied) > :first-child { grid-column: 1 / 3; }
-  .t-depenses .ligne:not(.tete):not(.pied) > .mobile-lbl { grid-column: 1; }
-  .t-depenses .ligne:not(.tete):not(.pied) > select { grid-column: 2 / 4; align-self: end; }
-  .t-depenses .ligne:not(.tete):not(.pied) > [data-lbl="Flo"] { grid-column: 1; }
-  .t-depenses .ligne:not(.tete):not(.pied) > [data-lbl="Laura"] { grid-column: 2 / 4; }
-  .t-depenses .ligne.pied { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
-  .t-depenses .ligne.pied > span:first-child { grid-column: auto; }
+  .t-depenses .ligne:not(.tete):not(.pied) { grid-template-columns: 112px minmax(0, 1fr) minmax(0, 1fr) 40px; gap: 6px 8px; padding: 8px 8px 8px 10px; }
+  .t-depenses .ligne:not(.tete):not(.pied) > :first-child { grid-area: 1 / 1 / 2 / 3; gap: 6px; }
+  .t-depenses .ligne:not(.tete):not(.pied) > .mobile-lbl { grid-area: 1 / 3 / 2 / 5; position: relative; }
+  .t-depenses .mobile-lbl > span { display: none; }
+  .t-depenses .mobile-lbl::after { content: '€'; position: absolute; right: 10px; top: 50%; transform: translateY(-50%); color: var(--muet2); pointer-events: none; }
+  .t-depenses .mobile-lbl > .in { padding-right: 28px; }
+  .t-depenses .avec-ico > .in { background: transparent; padding: 0 4px; font-weight: 600; text-overflow: ellipsis; }
+  .t-depenses .ligne:not(.tete):not(.pied) > select { grid-area: 2 / 1; min-height: 40px; padding: 0 24px 0 9px; }
+  .t-depenses .ligne:not(.tete):not(.pied) > [data-lbl="Flo"] { grid-area: 2 / 2; }
+  .t-depenses .ligne:not(.tete):not(.pied) > [data-lbl="Laura"] { grid-area: 2 / 3; }
+  .t-depenses [data-lbl] { line-height: 1.25; }
+  .t-depenses [data-lbl]::before { font-size: 11px; }
+  .t-depenses .ligne:not(.tete):not(.pied) > .suppr { grid-area: 2 / 4; width: 40px; height: 40px; }
+  .t-depenses .ligne.pied { grid-template-columns: 112px minmax(0, 1fr) minmax(0, 1fr) 40px; gap: 2px 8px; padding: 10px; }
+  .t-depenses .ligne.pied > span:first-child { grid-area: 1 / 1; }
+  .t-depenses .ligne.pied > span { text-align: left; }
+  .t-depenses .ligne.pied > span:nth-child(2) { grid-area: 2 / 1; }
+  .t-depenses .ligne.pied > .c-flo { grid-area: 2 / 2; }
+  .t-depenses .ligne.pied > .c-laura { grid-area: 2 / 3; }
 }
 
 /* ===== Objectifs d'épargne ===== */
@@ -812,4 +823,72 @@ body.avec-rapport { overflow: hidden; }
   .rapport-barre { display: none !important; }
   .rapport { box-shadow: none; margin: 0; padding: 0; max-width: none; border-radius: 0; font-size: 11.5px; }
   .r-chiffres { grid-template-columns: repeat(4, 1fr); }
+}
+
+/* ===== Finitions (24/12) ===== */
+/* Listes déroulantes : même flèche partout, et un fond pour qu'on voie que ça s'ouvre */
+select.in.in { -webkit-appearance: none; appearance: none; text-overflow: ellipsis; padding-right: 28px; background: var(--fond-sel, var(--carte2)) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%238A8FA0' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E") right 9px center / 14px no-repeat; }
+select.proprio.commun { --fond-sel: var(--gris); } select.proprio.flo { --fond-sel: var(--flo-clair); } select.proprio.laura { --fond-sel: var(--laura-clair); }
+
+/* Qui paie quoi : montants au-dessus de la barre, jamais coupés */
+.partage-noms { display: flex; justify-content: space-between; gap: 12px; }
+.partage { height: 34px; border-radius: 12px; font-size: 14px; }
+.part { padding: 0 12px; }
+
+/* Graphique avec ligne de zéro : ce qui manque descend sous la ligne */
+.graphe.signe { position: relative; padding: 22px 0 0; border-bottom: 0; align-items: stretch; }
+.graphe.signe.avec-neg { padding-bottom: 20px; }
+.graphe.signe .col { justify-content: stretch; }
+.graphe.signe .colonne { position: relative; flex: 1; width: 100%; }
+.graphe.signe .colonne::before { content: ''; position: absolute; left: -3px; right: -3px; bottom: var(--zero); border-top: 1px solid var(--pointille); }
+.graphe.signe .baton { position: absolute; left: 50%; transform: translateX(-50%); bottom: var(--zero); height: var(--h); }
+.graphe.signe .val { position: absolute; left: 50%; transform: translateX(-50%); bottom: calc(var(--zero) + var(--h) + 3px); }
+.graphe.signe .neg .baton { bottom: auto; top: calc(100% - var(--zero)); border-radius: 0 0 6px 6px; }
+.graphe.signe .neg .val { bottom: auto; top: calc(100% - var(--zero) + var(--h) + 3px); color: var(--alerte-txt); }
+.legende-graphe { display: flex; flex-wrap: wrap; gap: 4px 16px; }
+.legende-graphe > span { white-space: nowrap; }
+.legende-graphe .carre { margin: 0 6px 0 0; }
+.histo { scroll-margin-top: 16px; }
+.histo:has(.choisi) .col:not(.choisi) .pile-baton { opacity: .45; }
+
+/* Listes et cartes imbriquées */
+.liste-abos li > .pile:nth-child(2) { flex: 1; min-width: 0; }
+.liste-abos li > .d { flex: none; }
+.carte .kpi:not(.bon):not(.alerte):not(.sombre) { background: var(--carte2); box-shadow: none; }
+.avec-ico { overflow-wrap: anywhere; }
+.barre-ligne > .titre-ligne { flex-wrap: nowrap; }
+.barre-ligne > .titre-ligne > :last-child { flex: none; }
+/* Carte repliée : son titre seulement, sans filtres ni bouton d'import (leur effet serait caché) */
+.mode-repliable .carte[data-replie="1"] > .titre-ligne:first-child :is(.segment, select, .fichier) { display: none; }
+
+@media (max-width: 760px) {
+  /* Filtres sur une seule ligne */
+  .segment { display: flex; flex-wrap: nowrap; width: 100%; }
+  .segment button { flex: 1 1 auto; padding: 4px 8px; line-height: 1.2; }
+  .titre-ligne > .titre-ligne:has(.segment) { width: 100%; }
+
+  /* Chiffres clés deux par deux au lieu d'un par ligne */
+  main .grille2:has(> .carte), main .grille3:has(> .carte) { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  main .grille2 > .carte, main .grille3 > .carte { padding: 14px; }
+  main .grille3 > .carte:first-child:nth-last-child(3) { grid-column: 1 / -1; }
+  main .grille3 > .kpi .grand, main .grille2 > .kpi .grand { font-size: 22px; }
+  main .grille3 > .kpi .jauge { margin-top: auto; }
+  main .grille3:has(> div > .grand) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  main .grille3 > div:not(.carte):first-child:nth-last-child(3) { grid-column: 1 / -1; }
+
+  /* Petits tableaux : ils tiennent en largeur, on les garde en tableau */
+  .compact .ligne.tete { display: grid; text-transform: none; letter-spacing: 0; }
+  .compact .ligne.tete > span:empty { display: block; }
+  .compact .ligne:not(.tete) { grid-template-columns: var(--cols); border: 0; border-bottom: 1px solid var(--ligne); border-radius: 0; margin: 0; padding: 10px 0; }
+  .compact .ligne:not(.tete) > :first-child { grid-column: auto; }
+  .compact [data-lbl]::before { content: none; }
+  .compact [data-lbl] { text-align: right; }
+  .t-mois .ligne:not(.tete) { grid-template-columns: repeat(auto-fit, minmax(58px, 1fr)); gap: 4px 6px; }
+
+  .t-projets .ligne:not(.tete):not(.pied) { grid-template-columns: 1fr 1.15fr .8fr; }
+  .t-projets .ligne.pied { grid-template-columns: 1fr auto auto; }
+  .t-projets .ligne.pied > span:first-child { grid-column: auto; }
+  .t-pea .ligne:not(.tete) { grid-template-columns: 1fr 1fr 1.1fr; }
+  .t-pea .in { padding: 0 6px; }
+  .placement-nom .petit { white-space: normal; }
 }
